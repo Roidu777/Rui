@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MFD A4 B9</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MFD">
+<meta name="theme-color" content="#020604">
 <style>
   :root{
     --bg:#020604; --panel:#04110b; --grid:#0b2a1c;
@@ -133,9 +138,12 @@
   <div class="card">
     <span class="label">SOURCE DE DONNÉES</span>
     <button id="bDemo">MODE DÉMO</button>
-    <button id="bObd">CONNEXION OBD-II (ELM327 USB)</button>
+    <button id="bObd">CONNEXION OBD-II (ELM327 BLUETOOTH)</button>
     <button id="bWifi" hidden>CONNEXION OBD-II (ELM327 WI-FI)</button>
-    <p id="obdHelp">Branchez un adaptateur ELM327 USB sur la prise OBD de l'A4 (sous le volant, côté gauche) et sur la tablette / le Raspberry Pi. Nécessite Chrome ou Edge (Web Serial).</p>
+    <button id="bUsb">CONNEXION OBD-II (ELM327 USB)</button>
+    <p id="obdHelp">Branchez l'adaptateur sur la prise OBD (sous le volant, à gauche) et mettez le contact.<br>
+    <b>iPhone</b> : adaptateur Bluetooth LE + page ouverte dans l'app gratuite « Bluefy ».<br>
+    <b>Android</b> : adaptateur Bluetooth LE + Chrome. <b>Ordinateur</b> : Bluetooth LE ou USB avec Chrome / Edge.</p>
     <div id="log"></div>
   </div>
   <div class="card">
@@ -175,6 +183,8 @@ nav.onclick = e => { const b = e.target.closest('button'); if(b) showPage(b.data
 document.querySelectorAll('.bar').forEach(b=>{ for(let i=0;i<20;i++) b.appendChild(document.createElement('i')); });
 function setCard(k){
   const c = document.querySelector(`.card[data-k="${k}"]`), [mn,mx,w,r] = CFG[k], v = S[k];
+  if(Number.isNaN(v)){ c.querySelector('.val').firstChild.nodeValue='--'; c.classList.remove('warn','crit');
+    c.querySelectorAll('.bar i').forEach(s=>s.className=''); return; }   // valeur non fournie par la voiture
   c.querySelector('.val').firstChild.nodeValue = Math.round(v);
   c.classList.toggle('warn', v>=w && v<r); c.classList.toggle('crit', v>=r);
   const n = Math.round(Math.max(0,Math.min(1,(v-mn)/(mx-mn)))*20);
@@ -287,17 +297,17 @@ setInterval(demoTick,50);
 const logEl=document.getElementById('log');
 const log=m=>{logEl.textContent=(m+'\n'+logEl.textContent).slice(0,2000);};
 function setSrc(live){document.getElementById('src').innerHTML=`<span class="dot ${live?'on':''}"></span>${live?'OBD-II':'DÉMO'}`;}
-let port, reader, writer, buf='';
+// Transport commun : tx(texte) envoie, rx(texte) reçoit. Les réponses ELM327 finissent par '>'.
+let tx=null, rxBuf='', rxWait=null;
+function rx(t){ rxBuf+=t; if(rxBuf.includes('>') && rxWait){ const w=rxWait; rxWait=null; w(); } }
 async function cmd(c,timeout=1500){
-  buf=''; await writer.write(new TextEncoder().encode(c+'\r'));
-  const end=performance.now()+timeout;
-  while(performance.now()<end){
-    const {value,done}=await Promise.race([reader.read(), new Promise(r=>setTimeout(()=>r({value:null}),timeout))]);
-    if(done) throw new Error('port fermé');
-    if(value){ buf+=new TextDecoder().decode(value); if(buf.includes('>')) break; }
-  }
-  return buf.replace(/[\r\n>]/g,' ').replace(/SEARCHING\.\.\./g,'').trim();
+  if(!tx) throw new Error('adaptateur non connecté');
+  rxBuf='';
+  const done=new Promise(r=>{ rxWait=r; setTimeout(()=>{ if(rxWait===r){ rxWait=null; r(); } },timeout); });
+  await tx(c+'\r'); await done;
+  return rxBuf.replace(/[\r\n>]/g,' ').replace(/SEARCHING\.\.\./g,'').trim();
 }
+function lost(msg){ if(mode==='obd'){ log(msg); mode='demo'; setSrc(false); } tx=null; }
 function bytes(resp,pid){ // "41 0C 1A F8" -> [0x1A,0xF8]
   const h=resp.replace(/\s+/g,'').toUpperCase(), key='41'+pid, i=h.indexOf(key);
   if(i<0) return null; const out=[]; for(let j=i+4;j+1<h.length;j+=2) out.push(parseInt(h.substr(j,2),16)); return out;
@@ -318,8 +328,8 @@ async function obdLoop(){
     for(const pid in PIDS){
       if(unsupported.has(pid)||mode!=='obd') continue;
       try{ const r=await cmd('01'+pid,800), b=bytes(r,pid);
-        if(b&&b.length) PIDS[pid](b); else if(/NO DATA|\?/.test(r)){unsupported.add(pid); log('PID 01'+pid+' non supporté');}
-      }catch(e){ log('Erreur : '+e.message); mode='demo'; setSrc(false); return; }
+        if(b&&b.length) PIDS[pid](b); else if(/NO DATA|\?/.test(r)){unsupported.add(pid); if(pid==='5C') S.oil=NaN; log('PID 01'+pid+' non fourni par la voiture');}
+      }catch(e){ lost('Erreur : '+e.message); return; }
     }
   }
 }
@@ -327,7 +337,7 @@ async function obdLoop(){
 const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mfd);
 if(NATIVE){
   document.getElementById('bObd').textContent='CONNEXION OBD-II (ELM327 BLUETOOTH)';
-  const bw=document.getElementById('bWifi'); bw.hidden=false;
+  const bw=document.getElementById('bWifi'); bw.hidden=false; document.getElementById('bUsb').hidden=true;
   bw.onclick=()=>{ window.webkit.messageHandlers.mfd.postMessage('connectWifi'); };
   document.getElementById('bDemo').textContent='MODE DÉMO (OUBLIER L\'ADAPTATEUR)';
   document.getElementById('obdHelp').innerHTML=
@@ -335,18 +345,65 @@ if(NATIVE){
     '<b>Bluetooth LE</b> : appuyez sur le bouton Bluetooth et choisissez l\'adaptateur. Il sera retrouvé automatiquement les fois suivantes.<br>'+
     '<b>Wi-Fi</b> : rejoignez d\'abord le Wi-Fi de l\'adaptateur dans les Réglages de l\'iPhone (CarPlay doit alors être branché par câble).';
 }
-document.getElementById('bObd').onclick=async()=>{
-  if(NATIVE){ window.webkit.messageHandlers.mfd.postMessage('connect'); log('Recherche d\'un adaptateur Bluetooth…'); return; }
-  if(!('serial' in navigator)){ log('Web Serial indisponible : utilisez Chrome ou Edge.'); return; }
+async function initELM(){
+  for(const c of ['ATZ','ATE0','ATL0','ATS1','ATH0','ATAT1','ATSP6']){ const r=await cmd(c,2500); if(c==='ATZ') log('Adaptateur : '+(r||'?')); }
+  if(!(await cmd('0100',5000)).includes('41')){        // ATSP6 = CAN 500 kb/s (Audi B9), sinon détection auto
+    log('Pas de réponse de la voiture, détection automatique du protocole…');
+    await cmd('ATSP0',2000);
+    if(!(await cmd('0100',8000)).includes('41')) throw new Error('la voiture ne répond pas (contact mis ?)');
+  }
+  const b=bytes(await cmd('0133',2000),'33'); if(b) baro=b[0];
+  log('OBD prêt (pression atmo '+baro+' kPa). Données en direct.');
+  mode='obd'; unsupported.clear(); setSrc(true); obdLoop();
+}
+
+// Bluetooth LE (ELM327 BLE : Vgate iCar Pro BLE, OBDLink CX, Veepeak BLE+…)
+// iPhone : ouvrir cette page dans l'app gratuite « Bluefy » (Safari ne gère pas le Bluetooth web).
+const BLE_SVC=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+let bleDev=null;
+async function connectBLE(){
+  if(!navigator.bluetooth){ log(/iPhone|iPad/.test(navigator.userAgent)
+    ? 'Safari ne gère pas le Bluetooth web : ouvrez cette page dans l\'app gratuite « Bluefy ».'
+    : 'Bluetooth web indisponible : utilisez Chrome (Android / PC).'); return; }
   try{
-    port=await navigator.serial.requestPort(); await port.open({baudRate:38400});
-    reader=port.readable.getReader(); writer=port.writable.getWriter();
-    for(const c of ['ATZ','ATE0','ATL0','ATS1','ATH0','ATSP0']) log(c+' → '+await cmd(c,2500));
-    const b=bytes(await cmd('0133',2000),'33'); if(b) baro=b[0]; log('Pression atmo : '+baro+' kPa');
-    mode='obd'; unsupported.clear(); setSrc(true); obdLoop();
-  }catch(e){ log('Connexion impossible : '+e.message); }
+    bleDev=await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:BLE_SVC});
+    log('Connexion à '+(bleDev.name||'l\'adaptateur')+'…');
+    const srv=await bleDev.gatt.connect();
+    let n=null, w=null;
+    for(const u of BLE_SVC){
+      try{ const sv=await srv.getPrimaryService(u), cs=await sv.getCharacteristics();
+        n=cs.find(c=>c.properties.notify||c.properties.indicate); w=cs.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+        if(n&&w) break; }catch(e){}
+      n=w=null;
+    }
+    if(!n||!w) throw new Error('cet appareil ne ressemble pas à un ELM327 Bluetooth LE');
+    await n.startNotifications();
+    n.addEventListener('characteristicvaluechanged',e=>rx(new TextDecoder().decode(e.target.value)));
+    bleDev.addEventListener('gattserverdisconnected',()=>lost('Adaptateur Bluetooth déconnecté.'));
+    const enc=new TextEncoder();
+    tx = t => (w.properties.writeWithoutResponse && w.writeValueWithoutResponse) ? w.writeValueWithoutResponse(enc.encode(t)) : w.writeValue(enc.encode(t));
+    await initELM();
+  }catch(e){ log('Connexion impossible : '+e.message); tx=null; }
+}
+
+// USB (ELM327 USB sur PC / tablette, Chrome ou Edge)
+async function connectUSB(){
+  if(!('serial' in navigator)){ log('USB web indisponible : utilisez Chrome ou Edge sur ordinateur.'); return; }
+  try{
+    const port=await navigator.serial.requestPort(); await port.open({baudRate:38400});
+    const reader=port.readable.getReader(), writer=port.writable.getWriter(), dec=new TextDecoder();
+    (async()=>{ try{ for(;;){ const {value,done}=await reader.read(); if(done) break; rx(dec.decode(value)); } }catch(e){} lost('Port USB fermé.'); })();
+    tx = t => writer.write(new TextEncoder().encode(t));
+    await initELM();
+  }catch(e){ log('Connexion impossible : '+e.message); tx=null; }
+}
+
+document.getElementById('bObd').onclick=()=>{
+  if(NATIVE){ window.webkit.messageHandlers.mfd.postMessage('connect'); log('Recherche d\'un adaptateur Bluetooth…'); return; }
+  connectBLE();
 };
-document.getElementById('bDemo').onclick=()=>{ mode='demo'; setSrc(false); log('Mode démo');
+document.getElementById('bUsb').onclick=connectUSB;
+document.getElementById('bDemo').onclick=()=>{ mode='demo'; if(Number.isNaN(S.oil)) S.oil=90; setSrc(false); log('Mode démo'); tx=null; try{ bleDev?.gatt?.disconnect(); }catch(e){}
   if(NATIVE) window.webkit.messageHandlers.mfd.postMessage('disconnect'); };
 
 // ---------- API pour l'app iOS / CarPlay ----------
