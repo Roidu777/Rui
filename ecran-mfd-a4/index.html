@@ -358,7 +358,7 @@ async function initELM(){
   }
   const b=bytes(await cmd('0133',2000),'33'); if(b) baro=b[0];
   log('OBD prêt (pression atmo '+baro+' kPa). Données en direct.');
-  mode='obd'; unsupported.clear(); setSrc(true); obdLoop();
+  mode='obd'; unsupported.clear(); peak=-1; setSrc(true); obdLoop();   // pic remis à zéro (oublie le mode démo)
 }
 
 // Bluetooth LE (ELM327 BLE : Vgate iCar Pro BLE, OBDLink CX, Veepeak BLE+…)
@@ -446,7 +446,7 @@ document.getElementById('bDemo').onclick=()=>{ mode='demo'; if(Number.isNaN(S.oi
 // ---------- API pour l'app iOS / CarPlay ----------
 const CAR_PAGES=['p-mon','p-graph','p-lap'];
 window.MFD={
-  set(v){ if(mode!=='native'){ mode='native'; setSrc(true); } Object.assign(S,v); },
+  set(v){ if(mode!=='native'){ mode='native'; peak=-1; setSrc(true); } Object.assign(S,v); },
   source(live){ if(!live && mode==='native'){ mode='demo'; } setSrc(live); },
   log,
   carplay(){ document.body.classList.add('carplay'); resizeGraph(); },
