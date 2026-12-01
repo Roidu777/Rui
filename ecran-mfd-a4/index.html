@@ -363,16 +363,23 @@ async function obdLoop(){
   }
 }
 // Dans l'app iOS, la connexion OBD (ELM327 Bluetooth LE) est faite en natif.
-const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mfd);
+// App iPhone (WKWebView) ou app Android (WebView) : la connexion OBD est faite en natif.
+const ANDROID = !!window.MFDAndroid;
+const bridge = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mfd)
+  ? m=>window.webkit.messageHandlers.mfd.postMessage(m)
+  : ANDROID ? m=>window.MFDAndroid.postMessage(m) : null;
+const NATIVE = !!bridge;
 if(NATIVE){
   document.getElementById('bObd').textContent='CONNEXION OBD-II (ELM327 BLUETOOTH)';
   const bw=document.getElementById('bWifi'); bw.hidden=false; document.getElementById('bUsb').hidden=true;
-  bw.onclick=()=>{ window.webkit.messageHandlers.mfd.postMessage('connectWifi'); };
+  bw.onclick=()=>{ bridge('connectWifi'); };
   document.getElementById('bDemo').textContent='MODE DÉMO (OUBLIER L\'ADAPTATEUR)';
   document.getElementById('obdHelp').innerHTML=
     'Branchez l\'adaptateur sur la prise OBD (sous le volant, à gauche) et mettez le contact.<br>'+
-    '<b>Bluetooth LE</b> : appuyez sur le bouton Bluetooth et choisissez l\'adaptateur. Il sera retrouvé automatiquement les fois suivantes.<br>'+
-    '<b>Wi-Fi</b> : rejoignez d\'abord le Wi-Fi de l\'adaptateur dans les Réglages de l\'iPhone (CarPlay doit alors être branché par câble).';
+    '<b>Bluetooth</b> : appuyez sur le bouton Bluetooth et choisissez l\'adaptateur. Il sera retrouvé automatiquement à chaque démarrage.<br>'+
+    (ANDROID
+      ? '<b>Wi-Fi</b> : connectez d\'abord l\'appareil au Wi-Fi de l\'adaptateur dans les paramètres Android.'
+      : '<b>Wi-Fi</b> : rejoignez d\'abord le Wi-Fi de l\'adaptateur dans les Réglages de l\'iPhone (CarPlay doit alors être branché par câble).');
 }
 async function initELM(){
   for(const c of ['ATZ','ATE0','ATL0','ATS1','ATH0','ATAT2','ATSP6']){ const r=await cmd(c,2500); if(c==='ATZ') log('Adaptateur : '+(r||'?')); }
@@ -453,7 +460,7 @@ async function connectUSB(){
 }
 
 document.getElementById('bObd').onclick=()=>{
-  if(NATIVE){ window.webkit.messageHandlers.mfd.postMessage('connect'); log('Recherche d\'un adaptateur Bluetooth…'); return; }
+  if(NATIVE){ bridge('connect'); log('Recherche d\'un adaptateur Bluetooth…'); return; }
   connectBLE();
 };
 document.getElementById('bUsb').onclick=connectUSB;
@@ -466,7 +473,7 @@ if(!NATIVE){
   else box.innerText=BT_MSG();
 }
 document.getElementById('bDemo').onclick=()=>{ mode='demo'; setSrc(false); log('Mode démo'); tx=null; try{ bleDev?.gatt?.disconnect(); }catch(e){}
-  if(NATIVE) window.webkit.messageHandlers.mfd.postMessage('disconnect'); };
+  if(NATIVE) bridge('disconnect'); };
 
 // ---------- API pour l'app iOS / CarPlay ----------
 const CAR_PAGES=['p-mon','p-graph','p-lap'];

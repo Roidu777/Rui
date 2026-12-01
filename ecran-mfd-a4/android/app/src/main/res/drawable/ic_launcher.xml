@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône : arc de jauge vert sur fond noir -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+    <path android:fillColor="#020604" android:pathData="M8,0h32a8,8 0 0 1 8,8v32a8,8 0 0 1 -8,8h-32a8,8 0 0 1 -8,-8v-32a8,8 0 0 1 8,-8z" />
+    <path android:strokeColor="#1A7A4C" android:strokeWidth="5" android:pathData="M12,34A14,14 0 1 1 36,34" />
+    <path android:strokeColor="#3DFF9A" android:strokeWidth="5" android:pathData="M12,34A14,14 0 0 1 30,12" />
+    <path android:fillColor="#3DFF9A" android:pathData="M22,26h4v6h-4z" />
+</vector>
