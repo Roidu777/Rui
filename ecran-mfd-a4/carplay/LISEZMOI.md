@@ -39,8 +39,9 @@ Les données moteur viennent d'un adaptateur OBD-II Bluetooth branché sur la vo
 |---|---|---|
 | **Bluetooth LE (4.0)**, recommandé | Vgate iCar Pro BLE, OBDLink CX, Veepeak OBDCheck BLE+ | ✅ Marche aussi avec CarPlay **sans fil**. Reconnexion automatique à chaque démarrage. |
 | **Wi-Fi** | ELM327 « WiFi_OBDII » | ✅ Mais l'iPhone doit rejoindre le Wi-Fi de l'adaptateur, donc **CarPlay par câble uniquement**. |
-| Bluetooth « classique » | La plupart des ELM327 à moins de 10 € | ❌ Impossible sur iPhone (limite d'Apple). |
+| Bluetooth « classique » uniquement (2.0, sans LE) | Certains ELM327 anciens | ❌ Impossible sur iPhone (limite d'Apple). Astuce : si l'adaptateur marche déjà avec une app OBD sur iPhone (Car Scanner…), il est en Bluetooth LE et convient. |
 
+Fermez les autres apps OBD avant de vous connecter : l'adaptateur n'accepte qu'une connexion à la fois.
 Connexion : app MFD sur l'iPhone → **RÉGLAGES** → bouton **Bluetooth** (puis choisir l'adaptateur) ou bouton **Wi-Fi**.
 Le journal sous les boutons indique où en est la connexion. « MODE DÉMO » coupe la connexion et oublie l'adaptateur.
 

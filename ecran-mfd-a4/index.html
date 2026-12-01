@@ -363,11 +363,17 @@ async function initELM(){
 
 // Bluetooth LE (ELM327 BLE : Vgate iCar Pro BLE, OBDLink CX, Veepeak BLE+…)
 // iPhone : ouvrir cette page dans l'app gratuite « Bluefy » (Safari ne gère pas le Bluetooth web).
-const BLE_SVC=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+// Services « liaison série » utilisés par les différents ELM327 Bluetooth LE (clones compris).
+const BLE_SVC=[0xfff0,0xffe0,0x18f0,0xae00,0xffb0,0xfee7,
+  'e7810a71-73ae-499d-8c15-faa9aef0c3f2',   // Vgate / vLinker
+  '49535343-fe7d-4ae5-8fa9-9fafd205e455',   // puce Microchip (transparent UART)
+  '6e400001-b5a3-f393-e0a9-e50e24dcca9e',   // Nordic UART
+  '0000ffe5-0000-1000-8000-00805f9b34fb'];
 let bleDev=null;
 async function connectBLE(){
   if(!navigator.bluetooth){ const m=BT_MSG(); log(m); alert(m); return; }
   try{
+    log('Astuce : fermez les autres apps OBD (Car Scanner…) : l\'adaptateur n\'accepte qu\'une connexion à la fois.');
     bleDev=await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:BLE_SVC});
     log('Connexion à '+(bleDev.name||'l\'adaptateur')+'…');
     const srv=await bleDev.gatt.connect();
@@ -378,7 +384,10 @@ async function connectBLE(){
         if(n&&w) break; }catch(e){}
       n=w=null;
     }
-    if(!n||!w) throw new Error('cet appareil ne ressemble pas à un ELM327 Bluetooth LE');
+    if(!n||!w){
+      let found=[]; try{ found=(await srv.getPrimaryServices()).map(x=>x.uuid); }catch(e){}
+      throw new Error('liaison série introuvable sur cet appareil'+(found.length?' (services : '+found.join(', ')+')':'')+'. Envoyez ce message pour que j\'ajoute votre modèle.');
+    }
     await n.startNotifications();
     n.addEventListener('characteristicvaluechanged',e=>rx(new TextDecoder().decode(e.target.value)));
     bleDev.addEventListener('gattserverdisconnected',()=>lost('Adaptateur Bluetooth déconnecté.'));
