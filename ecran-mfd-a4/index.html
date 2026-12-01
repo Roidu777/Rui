@@ -134,7 +134,8 @@
     <span class="label">SOURCE DE DONNÉES</span>
     <button id="bDemo">MODE DÉMO</button>
     <button id="bObd">CONNEXION OBD-II (ELM327 USB)</button>
-    <p>Branchez un adaptateur ELM327 USB sur la prise OBD de l'A4 (sous le volant, côté gauche) et sur la tablette / le Raspberry Pi. Nécessite Chrome ou Edge (Web Serial).</p>
+    <button id="bWifi" hidden>CONNEXION OBD-II (ELM327 WI-FI)</button>
+    <p id="obdHelp">Branchez un adaptateur ELM327 USB sur la prise OBD de l'A4 (sous le volant, côté gauche) et sur la tablette / le Raspberry Pi. Nécessite Chrome ou Edge (Web Serial).</p>
     <div id="log"></div>
   </div>
   <div class="card">
@@ -324,7 +325,16 @@ async function obdLoop(){
 }
 // Dans l'app iOS, la connexion OBD (ELM327 Bluetooth LE) est faite en natif.
 const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mfd);
-if(NATIVE) document.getElementById('bObd').textContent='CONNEXION OBD-II (ELM327 BLUETOOTH)';
+if(NATIVE){
+  document.getElementById('bObd').textContent='CONNEXION OBD-II (ELM327 BLUETOOTH)';
+  const bw=document.getElementById('bWifi'); bw.hidden=false;
+  bw.onclick=()=>{ window.webkit.messageHandlers.mfd.postMessage('connectWifi'); };
+  document.getElementById('bDemo').textContent='MODE DÉMO (OUBLIER L\'ADAPTATEUR)';
+  document.getElementById('obdHelp').innerHTML=
+    'Branchez l\'adaptateur sur la prise OBD (sous le volant, à gauche) et mettez le contact.<br>'+
+    '<b>Bluetooth LE</b> : appuyez sur le bouton Bluetooth et choisissez l\'adaptateur. Il sera retrouvé automatiquement les fois suivantes.<br>'+
+    '<b>Wi-Fi</b> : rejoignez d\'abord le Wi-Fi de l\'adaptateur dans les Réglages de l\'iPhone (CarPlay doit alors être branché par câble).';
+}
 document.getElementById('bObd').onclick=async()=>{
   if(NATIVE){ window.webkit.messageHandlers.mfd.postMessage('connect'); log('Recherche d\'un adaptateur Bluetooth…'); return; }
   if(!('serial' in navigator)){ log('Web Serial indisponible : utilisez Chrome ou Edge.'); return; }

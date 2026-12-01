@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Le Bluetooth sert à lire les données moteur via votre adaptateur OBD-II ELM327.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Le réseau local sert à communiquer avec votre adaptateur OBD-II Wi-Fi.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>bluetooth-central</string>

@@ -64,7 +64,8 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {
         switch m.body as? String {
         case "connect": OBDManager.shared.startScan()
-        case "disconnect": OBDManager.shared.disconnect()
+        case "connectWifi": OBDManager.shared.connectWiFi()
+        case "disconnect": OBDManager.shared.disconnect(forget: true)
         default: break
         }
     }

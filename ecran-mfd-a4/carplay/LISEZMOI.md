@@ -11,7 +11,7 @@ Les données moteur viennent d'un adaptateur OBD-II Bluetooth branché sur la vo
 | Un **compte Apple Developer** payant (99 €/an) | Nécessaire pour l'autorisation CarPlay. Un compte gratuit ne suffit pas. |
 | L'**autorisation CarPlay d'Apple** | À demander, voir l'étape 2. **Sans elle, l'app ne s'affichera pas dans la voiture** (elle marchera dans le simulateur seulement). |
 | Un iPhone sous **iOS 16 ou plus récent** | |
-| Un adaptateur **ELM327 en Bluetooth LE (4.0)** | Ex. Vgate iCar Pro BLE, OBDLink CX, Veepeak OBDCheck BLE+. Les modèles Bluetooth « classique » ou Wi-Fi bas de gamme **ne marchent pas** avec un iPhone. |
+| Un adaptateur **ELM327 Bluetooth LE (4.0) ou Wi-Fi** | Voir « Adaptateur OBD » ci-dessous. |
 
 ## Étapes
 
@@ -32,6 +32,17 @@ Les données moteur viennent d'un adaptateur OBD-II Bluetooth branché sur la vo
    - Branchez l'adaptateur OBD (prise sous le volant, à gauche), mettez le contact.
    - Ouvrez l'app MFD sur l'iPhone → onglet **RÉGLAGES** → **CONNEXION OBD-II** → choisissez l'adaptateur.
    - Connectez l'iPhone en CarPlay (câble USB ou sans fil selon votre MMI) et ouvrez l'icône **MFD** sur l'écran de l'Audi.
+
+## Adaptateur OBD
+
+| Type | Exemples | Avec l'iPhone |
+|---|---|---|
+| **Bluetooth LE (4.0)**, recommandé | Vgate iCar Pro BLE, OBDLink CX, Veepeak OBDCheck BLE+ | ✅ Marche aussi avec CarPlay **sans fil**. Reconnexion automatique à chaque démarrage. |
+| **Wi-Fi** | ELM327 « WiFi_OBDII » | ✅ Mais l'iPhone doit rejoindre le Wi-Fi de l'adaptateur, donc **CarPlay par câble uniquement**. |
+| Bluetooth « classique » | La plupart des ELM327 à moins de 10 € | ❌ Impossible sur iPhone (limite d'Apple). |
+
+Connexion : app MFD sur l'iPhone → **RÉGLAGES** → bouton **Bluetooth** (puis choisir l'adaptateur) ou bouton **Wi-Fi**.
+Le journal sous les boutons indique où en est la connexion. « MODE DÉMO » coupe la connexion et oublie l'adaptateur.
 
 ## Utilisation sur l'écran de l'Audi
 

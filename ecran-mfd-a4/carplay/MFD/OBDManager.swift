@@ -1,8 +1,12 @@
 import CoreBluetooth
 import Foundation
+import Network
 
-/// Lit les données moteur via un adaptateur ELM327 Bluetooth LE (ex. Vgate iCar Pro BLE, OBDLink CX, Veepeak BLE).
-/// Attention : les adaptateurs ELM327 en Bluetooth "classique" (sans BLE) ne fonctionnent pas avec un iPhone.
+/// Lit les données moteur via un adaptateur ELM327, en Bluetooth LE ou en Wi-Fi.
+/// - Bluetooth LE (4.0) : Vgate iCar Pro BLE, OBDLink CX, Veepeak OBDCheck BLE+… Fonctionne aussi avec CarPlay sans fil.
+/// - Wi-Fi : la plupart des ELM327 Wi-Fi (réseau "WiFi_OBDII", adresse 192.168.0.10:35000).
+///   L'iPhone doit rejoindre le Wi-Fi de l'adaptateur, donc CarPlay doit être branché par câble.
+/// Les adaptateurs en Bluetooth "classique" (sans BLE) ne peuvent pas marcher avec un iPhone : Apple ne le permet pas.
 final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     static let shared = OBDManager()
 
@@ -10,7 +14,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private(set) var values: [String: Double] = [:]
     private(set) var isLive = false
 
-    var onLog: ((String) -> Void)?
+    var onLog: ((String) -> Void)? { didSet { pendingLogs.forEach { onLog?($0) }; pendingLogs = [] } }
     /// Appelé après le scan avec la liste des adaptateurs trouvés (l'écran du téléphone affiche un choix).
     var onDevicesFound: (([CBPeripheral]) -> Void)?
 
@@ -18,18 +22,24 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private var found: [CBPeripheral] = []
     private var peripheral: CBPeripheral?
     private var writeChar: CBCharacteristic?
-    private var notifyChar: CBCharacteristic?
     private var servicesLeft = 0
     private var scanRequested = false
+    private var userDisconnect = false
+
+    private var tcp: NWConnection?
 
     private var buffer = ""
     private var pending: ((String) -> Void)?
     private var timeoutWork: DispatchWorkItem?
+    private var pendingLogs: [String] = []
 
     private var baro = 101.0
     private var unsupported = Set<String>()
     private var pidIndex = 0
+    // Régime, vitesse, pression collecteur, papillon, eau, admission, huile
     private let pids = ["0C", "0D", "0B", "11", "05", "0F", "5C"]
+
+    private let lastKey = "obd.dernierAdaptateur"
 
     private override init() {
         super.init()
@@ -42,7 +52,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         scanRequested = true
         guard central.state == .poweredOn else { log("Bluetooth pas encore prêt…"); return }
         found = []
-        log("Recherche d'adaptateurs OBD Bluetooth (5 s)…")
+        log("Recherche d'adaptateurs OBD Bluetooth (5 s)… Contact mis ?")
         central.scanForPeripherals(withServices: nil, options: nil)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard let self else { return }
@@ -50,20 +60,57 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             self.scanRequested = false
             let likely = self.found.filter { Self.looksLikeOBD($0.name) }
             let list = likely.isEmpty ? self.found : likely
-            if list.isEmpty { self.log("Aucun adaptateur trouvé. Contact mis ? Adaptateur bien en BLE ?") }
+            if list.isEmpty {
+                self.log("Aucun adaptateur Bluetooth LE trouvé. Si le vôtre est en Wi-Fi, utilisez le bouton Wi-Fi.")
+            }
             self.onDevicesFound?(list)
         }
     }
 
     func connect(_ p: CBPeripheral) {
-        disconnect()
+        disconnect(forget: false)
+        userDisconnect = false
         peripheral = p
         p.delegate = self
-        log("Connexion à \(p.name ?? "adaptateur")…")
+        UserDefaults.standard.set(p.identifier.uuidString, forKey: lastKey)
+        log("Connexion à \(p.name ?? "l'adaptateur")…")
         central.connect(p, options: nil)
     }
 
-    func disconnect() {
+    /// Adaptateur Wi-Fi : rejoignez d'abord son réseau dans Réglages → Wi-Fi.
+    func connectWiFi(host: String = "192.168.0.10", port: UInt16 = 35000) {
+        disconnect(forget: false)
+        userDisconnect = false
+        log("Connexion Wi-Fi à \(host):\(port)…")
+        let c = NWConnection(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!, using: .tcp)
+        tcp = c
+        c.stateUpdateHandler = { [weak self, weak c] state in
+            guard let self, let c, c === self.tcp else { return }
+            switch state {
+            case .ready:
+                self.log("Wi-Fi connecté.")
+                self.receiveTCP(c)
+                self.initELM()
+            case .waiting(let e):
+                self.log("Adaptateur Wi-Fi injoignable (\(e.localizedDescription)). L'iPhone est-il sur le Wi-Fi de l'adaptateur ?")
+                if host == "192.168.0.10" {   // certains modèles utilisent 192.168.1.10
+                    self.connectWiFi(host: "192.168.1.10", port: port)
+                } else {
+                    self.disconnect(forget: false)
+                }
+            case .failed(let e):
+                self.log("Échec Wi-Fi : \(e.localizedDescription)")
+                self.disconnect(forget: false)
+            default: break
+            }
+        }
+        c.start(queue: .main)
+    }
+
+    /// forget = true : on oublie aussi l'adaptateur mémorisé (plus de reconnexion automatique).
+    func disconnect(forget: Bool) {
+        userDisconnect = true
+        if forget { UserDefaults.standard.removeObject(forKey: lastKey) }
         if let p = peripheral { central.cancelPeripheralConnection(p) }
         reset()
     }
@@ -71,8 +118,21 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     // MARK: - Bluetooth
 
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
-        if c.state == .poweredOn, scanRequested { startScan() }
-        if c.state == .unauthorized { log("Autorisez le Bluetooth pour l'app dans Réglages iOS.") }
+        switch c.state {
+        case .poweredOn:
+            if scanRequested { startScan(); return }
+            // Reconnexion automatique au dernier adaptateur utilisé.
+            if peripheral == nil, tcp == nil,
+               let s = UserDefaults.standard.string(forKey: lastKey), let id = UUID(uuidString: s),
+               let p = c.retrievePeripherals(withIdentifiers: [id]).first {
+                connect(p)
+            }
+        case .unauthorized:
+            log("Autorisez le Bluetooth pour MFD dans Réglages iOS → MFD.")
+        case .poweredOff:
+            log("Le Bluetooth de l'iPhone est désactivé.")
+        default: break
+        }
     }
 
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral,
@@ -82,23 +142,33 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
-        log("Connecté, recherche des services…")
+        log("Connecté à \(p.name ?? "l'adaptateur"), préparation…")
         p.discoverServices(nil)
     }
 
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
         log("Échec de connexion : \(error?.localizedDescription ?? "?")")
-        reset()
+        retryLater(p)
     }
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
-        log("Adaptateur déconnecté.")
+        retryLater(p)
+    }
+
+    /// iOS garde la demande de connexion en attente : dès que l'adaptateur se rallume (contact mis), il se reconnecte.
+    private func retryLater(_ p: CBPeripheral) {
+        let wasUser = userDisconnect
         reset()
+        guard !wasUser else { return }
+        log("Adaptateur hors de portée ou éteint : reconnexion automatique dès qu'il revient.")
+        peripheral = p
+        central.connect(p, options: nil)
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         let services = p.services ?? []
         servicesLeft = services.count
+        if services.isEmpty { log("Aucun service sur cet appareil."); return }
         services.forEach { p.discoverCharacteristics(nil, for: $0) }
     }
 
@@ -106,33 +176,57 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         let chars = service.characteristics ?? []
         let n = chars.first { $0.properties.contains(.notify) || $0.properties.contains(.indicate) }
         let w = chars.first { $0.properties.contains(.write) || $0.properties.contains(.writeWithoutResponse) }
-        // On prend le premier service qui sait à la fois recevoir et envoyer (FFF0 / FFE0 / 18F0 en général).
+        // Premier service qui sait à la fois recevoir et envoyer (FFF0 / FFE0 / 18F0 en général).
         if let n, let w, writeChar == nil {
-            notifyChar = n; writeChar = w
+            writeChar = w
             p.setNotifyValue(true, for: n)
-            log("Liaison série trouvée (service \(service.uuid.uuidString)).")
         }
         servicesLeft -= 1
         if servicesLeft == 0 {
-            if writeChar == nil { log("Cet appareil ne ressemble pas à un ELM327."); disconnect(); return }
+            if writeChar == nil { log("Cet appareil ne ressemble pas à un ELM327."); disconnect(forget: true); return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.initELM() }
         }
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard let d = c.value, let s = String(data: d, encoding: .ascii) else { return }
-        buffer += s
-        if buffer.contains(">") { finish() }
+        received(s)
+    }
+
+    // MARK: - Wi-Fi
+
+    private func receiveTCP(_ c: NWConnection) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self, weak c] data, _, done, err in
+            guard let self, let c, c === self.tcp else { return }
+            if let data, let s = String(data: data, encoding: .ascii) { self.received(s) }
+            if done || err != nil {
+                self.log("Connexion Wi-Fi coupée.")
+                self.disconnect(forget: false)
+                return
+            }
+            self.receiveTCP(c)
+        }
     }
 
     // MARK: - Protocole ELM327
 
+    private func received(_ s: String) {
+        buffer += s
+        if buffer.contains(">") { finish() }
+    }
+
     private func send(_ cmd: String, timeout: Double = 1.0, _ done: @escaping (String) -> Void) {
-        guard let p = peripheral, let w = writeChar else { done(""); return }
+        let data = Data((cmd + "\r").utf8)
+        if let t = tcp {
+            t.send(content: data, completion: .contentProcessed { _ in })
+        } else if let p = peripheral, let w = writeChar {
+            let type: CBCharacteristicWriteType = w.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+            p.writeValue(data, for: w, type: type)
+        } else {
+            done(""); return
+        }
         buffer = ""
         pending = done
-        let type: CBCharacteristicWriteType = w.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
-        p.writeValue(Data((cmd + "\r").utf8), for: w, type: type)
         let work = DispatchWorkItem { [weak self] in self?.finish() }
         timeoutWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: work)
@@ -148,24 +242,36 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     private func initELM() {
-        let cmds = ["ATZ", "ATE0", "ATL0", "ATS1", "ATH0", "ATSP0"]
+        let cmds = ["ATZ", "ATE0", "ATL0", "ATS1", "ATH0", "ATAT1", "ATSP6"]   // ATSP6 = CAN 11 bits 500 kb/s (Audi B9)
         func step(_ i: Int) {
             guard i < cmds.count else {
-                send("0133", timeout: 3) { [weak self] r in
+                send("0100", timeout: 5) { [weak self] r in   // réveille le bus et vérifie que la voiture répond
                     guard let self else { return }
-                    if let b = Self.bytes(r, pid: "33"), let v = b.first { self.baro = Double(v) }
-                    self.log("Pression atmosphérique : \(Int(self.baro)) kPa. Lecture en cours.")
-                    self.isLive = true
-                    self.poll()
+                    if !r.contains("41") {
+                        self.log("La voiture ne répond pas (\(r)). Contact mis ? Nouvel essai en détection automatique…")
+                        self.send("ATSP0", timeout: 2) { _ in self.send("0100", timeout: 8) { _ in self.readBaro() } }
+                    } else {
+                        self.readBaro()
+                    }
                 }
                 return
             }
             send(cmds[i], timeout: 2.5) { [weak self] r in
-                self?.log("\(cmds[i]) → \(r)")
+                if cmds[i] == "ATZ" { self?.log("Adaptateur : \(r.isEmpty ? "?" : r)") }
                 step(i + 1)
             }
         }
         step(0)
+    }
+
+    private func readBaro() {
+        send("0133", timeout: 2) { [weak self] r in
+            guard let self else { return }
+            if let b = Self.bytes(r, pid: "33"), let v = b.first { self.baro = Double(v) }
+            self.log("OBD prêt (pression atmosphérique \(Int(self.baro)) kPa). Données en direct.")
+            self.isLive = true
+            self.poll()
+        }
     }
 
     private func poll() {
@@ -175,12 +281,12 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         let pid = active[pidIndex % active.count]
         pidIndex += 1
         send("01" + pid, timeout: 0.8) { [weak self] r in
-            guard let self else { return }
+            guard let self, self.isLive else { return }
             if let b = Self.bytes(r, pid: pid), !b.isEmpty {
                 self.apply(pid, b.map(Double.init))
             } else if r.contains("NO DATA") || r.contains("?") {
                 self.unsupported.insert(pid)
-                self.log("PID 01\(pid) non supporté par la voiture.")
+                self.log("PID 01\(pid) non fourni par la voiture.")
             }
             self.poll()
         }
@@ -207,7 +313,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         guard let r = h.range(of: "41" + pid) else { return nil }
         var out: [UInt8] = []
         var i = r.upperBound
-        while let j = h.index(i, offsetBy: 2, limitedBy: h.endIndex) {
+        while let j = h.index(i, offsetBy: 2, limitedBy: h.endIndex), i < j {
             guard let v = UInt8(h[i..<j], radix: 16) else { break }
             out.append(v); i = j
         }
@@ -216,16 +322,20 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     static func looksLikeOBD(_ name: String?) -> Bool {
         let n = (name ?? "").uppercased()
-        return ["OBD", "ELM", "VGATE", "ICAR", "VLINK", "V-LINK", "VEEPEAK", "KONNWEI", "IOS-VLINK"].contains { n.contains($0) }
+        return ["OBD", "ELM", "VGATE", "ICAR", "VLINK", "V-LINK", "VEEPEAK", "KONNWEI", "CARISTA", "LELINK"].contains { n.contains($0) }
     }
 
     private func reset() {
         timeoutWork?.cancel(); timeoutWork = nil
         pending = nil
         isLive = false
-        peripheral = nil; writeChar = nil; notifyChar = nil
+        peripheral = nil; writeChar = nil
+        tcp?.stateUpdateHandler = nil
+        tcp?.cancel(); tcp = nil
         unsupported = []; pidIndex = 0
     }
 
-    private func log(_ m: String) { onLog?(m) }
+    private func log(_ m: String) {
+        if let onLog { onLog(m) } else { pendingLogs.append(m) }
+    }
 }
