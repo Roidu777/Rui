@@ -82,6 +82,16 @@
   #p-set p{color:var(--g-dim);font-size:.8em;line-height:1.5}
   #obdMsg{border:1px solid var(--amber);color:var(--amber);border-radius:4px;padding:1.2vh 1vw;font-size:.85em;line-height:1.5}
   #obdMsg.ok{border-color:var(--g);color:var(--g)}
+  /* Bandeau d'alerte température */
+  #alert{display:none;position:fixed;left:0;right:0;top:0;z-index:20;padding:1.6vh 2vw;text-align:center;
+    font-size:clamp(14px,3.6vh,34px);letter-spacing:.12em;font-weight:bold;cursor:pointer}
+  #alert.warn{display:block;background:var(--amber);color:#000}
+  #alert.crit{display:block;background:var(--red);color:#fff;animation:blink .6s steps(2) infinite}
+  #alert small{display:block;font-size:.45em;font-weight:normal;letter-spacing:.08em;opacity:.85}
+  @keyframes blink{50%{background:#5a0000}}
+  .th{display:grid;grid-template-columns:1fr 5em 5em;gap:.8vw;align-items:center}
+  .th input{width:100%;font:inherit;background:#020604;color:var(--g);border:1px solid var(--g-dim);border-radius:4px;padding:.8vh .5vw;text-align:center}
+  .th .a{color:var(--amber)} .th .r{color:var(--red)}
   .oilres{display:flex;flex-direction:column;gap:.8vh;font-size:.85em}
   .oilres button{text-align:left}
   #log{font-size:.75em;color:var(--txt);white-space:pre-wrap;max-height:20vh;overflow:auto}
@@ -102,6 +112,7 @@
   <span class="brand">MULTI FUNCTION DISPLAY</span>
   <span class="status"><span id="src"><span class="dot"></span>DÉMO</span><span id="clock">--:--</span></span>
 </header>
+<div id="alert"></div>
 
 <!-- PAGE 1 : MONITEUR -->
 <main id="p-mon" class="active">
@@ -159,7 +170,13 @@
   </div>
   <div class="card">
     <span class="label">ALERTES</span>
-    <p>Eau &gt; 110 °C, admission &gt; 60 °C : passage en orange puis rouge.</p>
+    <p>Au-delà du seuil orange : bandeau d'avertissement. Au-delà du rouge : bandeau clignotant et bip (touchez le bandeau pour couper le son 2 min).</p>
+    <div class="th"><span>°C</span><span class="a">ORANGE</span><span class="r">ROUGE</span></div>
+    <div class="th"><span>Eau</span><input id="th-water-0" type="number" inputmode="numeric"><input id="th-water-1" type="number" inputmode="numeric"></div>
+    <div class="th"><span>Huile</span><input id="th-oil-0" type="number" inputmode="numeric"><input id="th-oil-1" type="number" inputmode="numeric"></div>
+    <div class="th"><span>Admission</span><input id="th-iat-0" type="number" inputmode="numeric"><input id="th-iat-1" type="number" inputmode="numeric"></div>
+    <button id="bAlertTest">TESTER L'ALERTE (SON)</button>
+    <button id="bAlertReset">SEUILS PAR DÉFAUT</button>
     <p>Boost max affiché : 1,5 bar (le 2.0 TFSI d'origine plafonne vers 1,2–1,4 bar ; le 1.4/35 TFSI plus bas).</p>
     <button id="bFull">PLEIN ÉCRAN</button>
   </div>
@@ -565,6 +582,60 @@ window.MFD={
   chronoReset,
 };
 document.getElementById('bFull').onclick=()=>document.documentElement.requestFullscreen?.();
+
+// ---------- Alertes de température ----------
+const TH_KEY='mfd.seuils', TH_DEF={water:[110,118], oil:[125,135], iat:[60,70]};
+const TH_NOM={water:'EAU', oil:'HUILE', iat:'ADMISSION'};
+let TH=JSON.parse(JSON.stringify(TH_DEF));
+try{ const t=JSON.parse(localStorage.getItem(TH_KEY)||'null'); if(t) for(const k in TH) if(Array.isArray(t[k])) TH[k]=t[k]; }catch(e){}
+function applyTH(){
+  for(const k in TH){ CFG[k][2]=TH[k][0]; CFG[k][3]=TH[k][1];
+    document.getElementById('th-'+k+'-0').value=TH[k][0]; document.getElementById('th-'+k+'-1').value=TH[k][1]; }
+  for(const k in CARDS) CARDS[k].last=null;
+}
+for(const k in TH) for(const i of [0,1]) document.getElementById('th-'+k+'-'+i).addEventListener('change',e=>{
+  const v=parseFloat(e.target.value); if(!isNaN(v)) TH[k][i]=v;
+  if(TH[k][1]<TH[k][0]) TH[k][1]=TH[k][0];                       // le rouge ne peut pas être sous l'orange
+  try{ localStorage.setItem(TH_KEY,JSON.stringify(TH)); }catch(e){} applyTH(); });
+document.getElementById('bAlertReset').onclick=()=>{ TH=JSON.parse(JSON.stringify(TH_DEF));
+  try{ localStorage.removeItem(TH_KEY); }catch(e){} applyTH(); };
+
+let actx=null;
+function audio(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(e){} return actx; }
+document.addEventListener('pointerdown',audio);      // iPhone : le son doit être « débloqué » par un toucher
+function beep(){
+  const a=audio(); if(!a) return;
+  [0,.22].forEach(d=>{ const o=a.createOscillator(), g=a.createGain(), t=a.currentTime+d;
+    o.type='square'; o.frequency.value=1046; g.gain.setValueAtTime(.18,t); g.gain.exponentialRampToValueAtTime(.001,t+.18);
+    o.connect(g); g.connect(a.destination); o.start(t); o.stop(t+.2); });
+  try{ navigator.vibrate && navigator.vibrate([150,80,150]); }catch(e){}
+}
+const alertEl=document.getElementById('alert');
+let lvlPrev={}, muteUntil=0, lastBeep=0, testUntil=0, lastAlertTxt='';
+alertEl.onclick=()=>{ muteUntil=performance.now()+120000; };
+document.getElementById('bAlertTest').onclick=()=>{ audio(); muteUntil=0; testUntil=performance.now()+4000; };
+function checkAlerts(){
+  const now=performance.now(); let worst=0; const msg=[];
+  if(now<testUntil){ worst=2; msg.push('TEST D\'ALERTE'); }
+  else if(mode!=='demo') for(const k of ['water','oil','iat']){
+    if(k==='oil' && !oilCfg) continue;
+    const v=S[k]; if(Number.isNaN(v)) continue;
+    const [w,c]=TH[k], prev=lvlPrev[k]||0;
+    let lvl = v>=c ? 2 : v>=w ? 1 : 0;
+    if(prev===2 && lvl<2 && v>c-2) lvl=2;              // 2 °C d'hystérésis : pas de clignotement autour du seuil
+    if(prev>=1 && lvl===0 && v>w-2) lvl=1;
+    if(lvl===2 && prev<2) muteUntil=0;                 // nouveau dépassement du rouge : le son revient
+    lvlPrev[k]=lvl;
+    if(lvl){ msg.push(TH_NOM[k]+' '+Math.round(v)+' °C'); worst=Math.max(worst,lvl); }
+  }
+  const cls = worst===2 ? 'crit' : worst===1 ? 'warn' : '';
+  const txt = worst ? (worst===2?'⚠ ':'')+msg.join(' · ')+(worst===2?'<small>'+(now<muteUntil?'son coupé':'toucher pour couper le son')+'</small>':'') : '';
+  if(alertEl.className!==cls) alertEl.className=cls;
+  if(txt!==lastAlertTxt){ alertEl.innerHTML=txt; lastAlertTxt=txt; }
+  if(worst===2 && now>=muteUntil && now-lastBeep>2000){ beep(); lastBeep=now; }
+}
+setInterval(checkAlerts,500);
+applyTH();
 
 document.getElementById('bOilScan').onclick=scanOil;
 document.getElementById('bOilReset').onclick=resetOil;
