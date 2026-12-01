@@ -82,6 +82,8 @@
   #p-set p{color:var(--g-dim);font-size:.8em;line-height:1.5}
   #obdMsg{border:1px solid var(--amber);color:var(--amber);border-radius:4px;padding:1.2vh 1vw;font-size:.85em;line-height:1.5}
   #obdMsg.ok{border-color:var(--g);color:var(--g)}
+  .oilres{display:flex;flex-direction:column;gap:.8vh;font-size:.85em}
+  .oilres button{text-align:left}
   #log{font-size:.75em;color:var(--txt);white-space:pre-wrap;max-height:20vh;overflow:auto}
 
   /* Mode CarPlay : pas de barre de navigation tactile (pilotée par les boutons CarPlay) */
@@ -145,6 +147,11 @@
     <button id="bObd">CONNEXION OBD-II (ELM327 BLUETOOTH)</button>
     <button id="bWifi" hidden>CONNEXION OBD-II (ELM327 WI-FI)</button>
     <button id="bUsb">CONNEXION OBD-II (ELM327 USB)</button>
+    <span class="label" style="margin-top:1vh">TEMPÉRATURE D'HUILE (AUDI)</span>
+    <button id="bOilScan">RECHERCHER LA TEMPÉRATURE D'HUILE</button>
+    <p>Lecture seule, sans risque : moteur chaud, au ralenti, à l'arrêt. Dure 1 à 3 minutes.</p>
+    <div id="oilResults" class="oilres"></div>
+    <button id="bOilReset">REVENIR À LA CHARGE MOTEUR</button>
     <p id="obdHelp">Branchez l'adaptateur sur la prise OBD (sous le volant, à gauche) et mettez le contact.<br>
     <b>iPhone</b> : adaptateur Bluetooth LE + page ouverte dans l'app gratuite « Bluefy ».<br>
     <b>Android</b> : adaptateur Bluetooth LE + Chrome. <b>Ordinateur</b> : Bluetooth LE ou USB avec Chrome / Edge.</p>
@@ -171,9 +178,13 @@
 const S = {boost:0, rpm:800, speed:0, load:0, water:20, thr:0, iat:20};   // dernières valeurs reçues
 const D = {...S};                                                           // valeurs affichées (lissées)
 // Temps de lissage (s) : court pour ce qui bouge vite, long pour les températures.
-const TAU = {boost:.12, rpm:.12, thr:.08, load:.15, speed:.4, water:1, iat:1};
+const TAU = {boost:.12, rpm:.12, thr:.08, load:.15, speed:.4, water:1, iat:1, oil:1};
+S.oil=NaN; D.oil=NaN;
+// Température d'huile Audi (lue en « mode 22 » sur le calculateur moteur), choisie via la recherche des Réglages.
+const OIL_KEY='mfd.huileAudi';
+let oilCfg=null; try{ oilCfg=JSON.parse(localStorage.getItem(OIL_KEY)||'null'); }catch(e){}
 const CFG = { // min, max, seuil orange, seuil rouge
-  load:[0,100,999,999], water:[40,130,110,118], thr:[0,100,999,999], iat:[0,80,60,70]
+  load:[0,100,999,999], oil:[40,150,125,135], water:[40,130,110,118], thr:[0,100,999,999], iat:[0,80,60,70]
 };
 const HIST = {boost:[],rpm:[],thr:[],water:[]}, HMAX = 300;
 
@@ -192,6 +203,14 @@ const CARDS={};
 document.querySelectorAll('.card[data-k]').forEach(c=>{
   CARDS[c.dataset.k]={c, txt:c.querySelector('.val').firstChild, segs:[...c.querySelectorAll('.bar i')], last:null};
 });
+// 4e case : température d'huile si elle a été trouvée, sinon charge moteur.
+let CARD4='load';
+function applyCard4(){
+  CARD4 = oilCfg ? 'oil' : 'load';
+  const o=CARDS.load; CARDS.oil=o; o.last=null;
+  o.c.querySelector('.label').textContent = oilCfg ? 'TEMP. HUILE' : 'CHARGE MOTEUR';
+  o.c.querySelector('.unit').textContent = oilCfg ? '°C' : '%';
+}
 function setCard(k){
   const o=CARDS[k], [mn,mx,w,r]=CFG[k], v=D[k];
   const shown = Number.isNaN(v) ? '--' : String(Math.round(v));
@@ -286,7 +305,7 @@ function frame(t){
   const dt=Math.min(.1,Math.max(0,(t-tPrev)/1000)); tPrev=t;
   for(const k in TAU){ const v=S[k];
     if(Number.isNaN(v)||Number.isNaN(D[k])) D[k]=v; else D[k]+=(v-D[k])*(1-Math.exp(-dt/TAU[k])); }
-  drawBoost(); ['load','water','thr','iat'].forEach(setCard); drawGraph();
+  drawBoost(); [CARD4,'water','thr','iat'].forEach(setCard); drawGraph();
   if(pLap.classList.contains('active')){
     if(run) lapEl.textContent=fmt(performance.now()-lapStart);
     sr.childNodes[0].nodeValue=Math.round(D.speed); sr.childNodes[2].nodeValue=' '+Math.round(D.rpm);
@@ -352,16 +371,71 @@ async function readPid(pid){
   if(b&&b.length) PIDS[pid](b);
   else if(/NO DATA|\?/.test(r)){ unsupported.add(pid); log('PID 01'+pid+' non fourni par la voiture'); }
 }
+// ---------- Données Audi : « mode 22 » (lecture seule) sur le calculateur moteur (adresse CAN 7E0) ----------
+const TFORM={ // façons possibles de coder une température
+  a40:{nom:'A−40', f:b=>b[0]-40},
+  k10:{nom:'Kelvin÷10', f:b=>b.length>1 ? (b[0]*256+b[1])/10-273.1 : NaN},
+  c10:{nom:'÷10−40', f:b=>b.length>1 ? (b[0]*256+b[1])/10-40 : NaN},
+  c1:{nom:'A', f:b=>b[0]},
+};
+function bytes22(resp,did){ const h=resp.replace(/\s+/g,'').toUpperCase(), i=h.indexOf('62'+did);
+  if(i<0) return null; const out=[]; for(let j=i+6;j+1<h.length && out.length<4;j+=2) out.push(parseInt(h.substr(j,2),16)); return out.length?out:null; }
+async function readDid(did,t=400){ return bytes22(await cmd('22'+did,t),did); }
+async function readOil(){
+  const b=await readDid(oilCfg.did);
+  if(b){ const v=TFORM[oilCfg.f].f(b); if(v>-40 && v<200) S.oil=v; }
+}
+let scanning=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function obdLoop(){
   let si=0;
   while(mode==='obd'){
     try{
+      while(scanning) await sleep(100);
       for(const pid of FAST){ if(mode!=='obd') return; if(!unsupported.has(pid)) await readPid(pid); }
-      const slow=SLOW.filter(p=>!unsupported.has(p));
-      if(slow.length && mode==='obd') await readPid(slow[si++%slow.length]);
+      const slow=SLOW.filter(p=>!unsupported.has(p)); if(oilCfg) slow.push('HUILE');
+      if(slow.length && mode==='obd'){ const p=slow[si++%slow.length]; p==='HUILE' ? await readOil() : await readPid(p); }
     }catch(e){ lost('Erreur : '+e.message); return; }
   }
 }
+
+// Adresses à tester d'abord (connues sur des moteurs du groupe VW), puis plages complètes.
+const OIL_GUESS=['202F','11BD','1047','2003','11F5','203A','1040','10AE','15D3','F40C'];
+function* didRanges(){ for(const [a,z] of [[0x1000,0x10FF],[0x1100,0x11FF],[0x2000,0x20FF],[0x1500,0x15FF],[0x2900,0x29FF]])
+  for(let d=a; d<=z; d++) yield d.toString(16).toUpperCase().padStart(4,'0'); }
+async function scanOil(){
+  const out=document.getElementById('oilResults');
+  if(mode!=='obd'){ alert('Connectez d\'abord l\'adaptateur OBD (bouton Bluetooth), moteur chaud et au ralenti.'); return; }
+  if(scanning) return;
+  scanning=true; out.innerHTML=''; await sleep(300);
+  const water=S.water, found=[];
+  const lo=Math.max(20,water-25), hi=Math.min(150,water+35);
+  try{
+    await cmd('ATSH7E0',1000); await cmd('ATST19',1000);   // calculateur moteur, réponse attendue 100 ms max
+    const list=[...OIL_GUESS, ...[...didRanges()].filter(d=>!OIL_GUESS.includes(d))];
+    let n=0;
+    for(const did of list){
+      if(mode!=='obd') break;
+      if(++n%25===0) out.textContent=`Recherche… ${n}/${list.length} (laissez le moteur tourner)`;
+      const b=await readDid(did,300); if(!b) continue;
+      for(const k in TFORM){ const v=TFORM[k].f(b);
+        if(v>=lo && v<=hi && !(k==='c1' && v===Math.round(water))) found.push({did,f:k,v}); }
+    }
+  }catch(e){ log('Recherche interrompue : '+errTxt(e)); }
+  try{ await cmd('ATST32',1000); }catch(e){}
+  scanning=false;
+  log('Recherche terminée : '+found.length+' valeur(s) possible(s).');
+  if(!found.length){ out.textContent='Aucune valeur plausible trouvée (moteur bien chaud ? eau à '+Math.round(water)+' °C).'; return; }
+  out.innerHTML='<p>Comparez avec la température d\'huile affichée par l\'Audi (ordinateur de bord / MMI) et touchez la bonne ligne :</p>';
+  found.forEach(x=>{ const b=document.createElement('button');
+    b.textContent=`${x.did} → ${Math.round(x.v)} °C  (${TFORM[x.f].nom})`;
+    b.onclick=()=>{ oilCfg={did:x.did,f:x.f}; try{ localStorage.setItem(OIL_KEY,JSON.stringify(oilCfg)); }catch(e){}
+      applyCard4(); S.oil=x.v; D.oil=x.v; log('Température d\'huile : adresse '+x.did+' enregistrée.');
+      out.innerHTML='<p>✓ Enregistré. La 4e case affiche maintenant la température d\'huile.</p>'; };
+    out.appendChild(b); });
+}
+function resetOil(){ oilCfg=null; try{ localStorage.removeItem(OIL_KEY); }catch(e){} S.oil=NaN; applyCard4();
+  document.getElementById('oilResults').textContent='Retour à la charge moteur.'; }
 // Dans l'app iOS, la connexion OBD (ELM327 Bluetooth LE) est faite en natif.
 // App iPhone (WKWebView) ou app Android (WebView) : la connexion OBD est faite en natif.
 const ANDROID = !!window.MFDAndroid;
@@ -390,6 +464,7 @@ async function initELM(){
   }
   const b=bytes(await cmd('0133',2000),'33'); if(b) baro=b[0];
   log('OBD prêt (pression atmo '+baro+' kPa). Données en direct.');
+  if(oilCfg){ try{ await cmd('ATSH7E0',1000); }catch(e){} }
   mode='obd'; unsupported.clear(); fastReply=true; peak=-1; setSrc(true); obdLoop();   // pic remis à zéro (oublie le mode démo)
 }
 
@@ -491,6 +566,9 @@ window.MFD={
 };
 document.getElementById('bFull').onclick=()=>document.documentElement.requestFullscreen?.();
 
+document.getElementById('bOilScan').onclick=scanOil;
+document.getElementById('bOilReset').onclick=resetOil;
+applyCard4();
 resizeGraph(); requestAnimationFrame(frame);
 </script>
 </body>
