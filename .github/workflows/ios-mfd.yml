@@ -1,0 +1,27 @@
+name: Build iOS MFD
+on:
+  push:
+    branches: [claude/sweet-dirac-a311rs]
+    paths: ['ecran-mfd-a4/**', '.github/workflows/ios-mfd.yml']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installer XcodeGen
+        run: brew install xcodegen
+      - name: Compiler l'app (non signée)
+        working-directory: ecran-mfd-a4/carplay
+        run: |
+          xcodegen
+          xcodebuild -project MFD.xcodeproj -target MFD -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/MFD.app Payload/
+          zip -qry MFD-non-signe.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MFD-ipa
+          path: ecran-mfd-a4/carplay/MFD-non-signe.ipa
