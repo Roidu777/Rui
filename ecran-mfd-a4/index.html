@@ -75,11 +75,14 @@
   .btns button:active{background:var(--g);color:var(--bg)}
 
   /* PAGE 4 : RÉGLAGES */
-  #p-set{grid-template-columns:1fr 1fr;align-content:start}
+  #p-set{grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  #p-set .card{min-height:auto}
   #p-set .card{gap:1.2vh;font-size:clamp(12px,2.4vh,22px)}
   #p-set button{font:inherit;padding:1.4vh 1vw;background:none;color:var(--g);border:1px solid var(--g);border-radius:4px;cursor:pointer;letter-spacing:.1em}
   #p-set p{color:var(--g-dim);font-size:.8em;line-height:1.5}
-  #log{font-size:.75em;color:var(--g-dim);white-space:pre-wrap;max-height:20vh;overflow:auto}
+  #obdMsg{border:1px solid var(--amber);color:var(--amber);border-radius:4px;padding:1.2vh 1vw;font-size:.85em;line-height:1.5}
+  #obdMsg.ok{border-color:var(--g);color:var(--g)}
+  #log{font-size:.75em;color:var(--txt);white-space:pre-wrap;max-height:20vh;overflow:auto}
 
   /* Mode CarPlay : pas de barre de navigation tactile (pilotée par les boutons CarPlay) */
   body.carplay nav{display:none}
@@ -138,6 +141,7 @@
   <div class="card">
     <span class="label">SOURCE DE DONNÉES</span>
     <button id="bDemo">MODE DÉMO</button>
+    <div id="obdMsg" hidden></div>
     <button id="bObd">CONNEXION OBD-II (ELM327 BLUETOOTH)</button>
     <button id="bWifi" hidden>CONNEXION OBD-II (ELM327 WI-FI)</button>
     <button id="bUsb">CONNEXION OBD-II (ELM327 USB)</button>
@@ -362,9 +366,7 @@ async function initELM(){
 const BLE_SVC=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
 let bleDev=null;
 async function connectBLE(){
-  if(!navigator.bluetooth){ log(/iPhone|iPad/.test(navigator.userAgent)
-    ? 'Safari ne gère pas le Bluetooth web : ouvrez cette page dans l\'app gratuite « Bluefy ».'
-    : 'Bluetooth web indisponible : utilisez Chrome (Android / PC).'); return; }
+  if(!navigator.bluetooth){ const m=BT_MSG(); log(m); alert(m); return; }
   try{
     bleDev=await navigator.bluetooth.requestDevice({acceptAllDevices:true, optionalServices:BLE_SVC});
     log('Connexion à '+(bleDev.name||'l\'adaptateur')+'…');
@@ -403,6 +405,14 @@ document.getElementById('bObd').onclick=()=>{
   connectBLE();
 };
 document.getElementById('bUsb').onclick=connectUSB;
+function BT_MSG(){ return /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document
+  ? "Ce navigateur (Safari) ne peut pas utiliser le Bluetooth.\n\n1. Installez l'app gratuite « Bluefy – Web BLE Browser » depuis l'App Store.\n2. Ouvrez ce même lien DANS Bluefy (copiez-collez-le dans sa barre d'adresse).\n3. Revenez ici et appuyez sur le bouton Bluetooth."
+  : "Ce navigateur ne peut pas utiliser le Bluetooth. Utilisez Chrome (Android ou ordinateur)."; }
+if(!NATIVE){
+  const box=document.getElementById('obdMsg'); box.hidden=false;
+  if(navigator.bluetooth){ box.className='ok'; box.textContent='✓ Bluetooth disponible dans ce navigateur. Mettez le contact puis appuyez sur le bouton Bluetooth.'; }
+  else box.innerText=BT_MSG();
+}
 document.getElementById('bDemo').onclick=()=>{ mode='demo'; if(Number.isNaN(S.oil)) S.oil=90; setSrc(false); log('Mode démo'); tx=null; try{ bleDev?.gatt?.disconnect(); }catch(e){}
   if(NATIVE) window.webkit.messageHandlers.mfd.postMessage('disconnect'); };
 
