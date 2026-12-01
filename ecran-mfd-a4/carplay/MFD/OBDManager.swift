@@ -41,6 +41,9 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private var slowIndex = 0
     private var queue: [String] = []
     private var fastReply = true   // suffixe « 1 » : réponse immédiate de l'ELM327
+    // Température d'huile Audi (« mode 22 », dixièmes de kelvin) : 202F = Simos 18 (EA888 / DMSA), 11BE = autres.
+    private let oilKnown = ["202F", "11BE"]
+    private var oilDid: String?
 
     private let lastKey = "obd.dernierAdaptateur"
 
@@ -272,20 +275,53 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             guard let self else { return }
             if let b = Self.bytes(r, pid: "33"), let v = b.first { self.baro = Double(v) }
             self.log("OBD prêt (pression atmosphérique \(Int(self.baro)) kPa). Données en direct.")
-            self.isLive = true
-            self.poll()
+            self.send("ATSH7E0", timeout: 1) { _ in self.tryOil(0) }   // requêtes adressées au calculateur moteur
         }
+    }
+
+    private func tryOil(_ i: Int) {
+        guard i < oilKnown.count else {
+            log("Température d'huile Audi : pas de réponse aux adresses connues.")
+            isLive = true; poll(); return
+        }
+        let did = oilKnown[i]
+        send("22" + did, timeout: 0.5) { [weak self] r in
+            guard let self else { return }
+            if let v = Self.oil(r, did: did) {
+                self.oilDid = did; self.values["oil"] = v
+                self.log("Température d'huile Audi trouvée (adresse \(did)) : \(Int(v)) °C.")
+                self.isLive = true; self.poll()
+            } else { self.tryOil(i + 1) }
+        }
+    }
+
+    static func oil(_ r: String, did: String) -> Double? {
+        let h = r.replacingOccurrences(of: " ", with: "").uppercased()
+        guard let range = h.range(of: "62" + did),
+              let end = h.index(range.upperBound, offsetBy: 4, limitedBy: h.endIndex),
+              let raw = Int(h[range.upperBound..<end], radix: 16) else { return nil }
+        let v = Double(raw) / 10 - 273.1
+        return (v > -30 && v < 160) ? v : nil
     }
 
     private func poll() {
         guard isLive else { return }
         if queue.isEmpty {
             queue = fastPids.filter { !unsupported.contains($0) }
-            let slow = slowPids.filter { !unsupported.contains($0) }
+            var slow = slowPids.filter { !unsupported.contains($0) }
+            if oilDid != nil { slow.append("HUILE") }
             if !slow.isEmpty { queue.append(slow[slowIndex % slow.count]); slowIndex += 1 }
             if queue.isEmpty { return }
         }
         let pid = queue.removeFirst()
+        if pid == "HUILE", let od = oilDid {
+            send("22" + od, timeout: 0.5) { [weak self] r in
+                guard let self, self.isLive else { return }
+                if let v = Self.oil(r, did: od) { self.values["oil"] = v }
+                self.poll()
+            }
+            return
+        }
         send("01" + pid + (fastReply ? "1" : ""), timeout: 0.8) { [weak self] r in
             guard let self, self.isLive else { return }
             if let b = Self.bytes(r, pid: pid), !b.isEmpty {
@@ -341,7 +377,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         peripheral = nil; writeChar = nil
         tcp?.stateUpdateHandler = nil
         tcp?.cancel(); tcp = nil
-        unsupported = []; queue = []; slowIndex = 0; fastReply = true
+        unsupported = []; queue = []; slowIndex = 0; fastReply = true; oilDid = nil
     }
 
     private func log(_ m: String) {

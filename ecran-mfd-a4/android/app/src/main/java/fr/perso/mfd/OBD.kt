@@ -68,6 +68,9 @@ object OBD {
     private var slowIndex = 0
     private val queue = ArrayDeque<String>()
     private var fastReply = true
+    // Température d'huile Audi (« mode 22 », dixièmes de kelvin) : 202F = Simos 18 (EA888 / DMSA), 11BE = autres.
+    private val OIL_KNOWN = listOf("202F", "11BE")
+    private var oilDid: String? = null
 
     private val SPP = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
     private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -373,21 +376,54 @@ object OBD {
         send("0133", 2000) { r ->
             bytes(r, "33")?.firstOrNull()?.let { baro = it.toDouble() }
             log("OBD prêt (pression atmo ${baro.toInt()} kPa). Données en direct.")
-            isLive = true
-            poll()
+            send("ATSH7E0", 1000) { tryOil(0) }   // requêtes adressées au calculateur moteur
         }
+    }
+
+    private fun tryOil(i: Int) {
+        if (i >= OIL_KNOWN.size) {
+            log("Température d'huile Audi : pas de réponse aux adresses connues.")
+            isLive = true; poll(); return
+        }
+        val did = OIL_KNOWN[i]
+        send("22$did", 500) { r ->
+            val v = oilFrom(r, did)
+            if (v != null) {
+                oilDid = did; values["oil"] = v
+                log("Température d'huile Audi trouvée (adresse $did) : ${v.toInt()} °C.")
+                isLive = true; poll()
+            } else tryOil(i + 1)
+        }
+    }
+
+    private fun oilFrom(r: String, did: String): Double? {
+        val h = r.replace(" ", "").uppercase()
+        val i = h.indexOf("62$did")
+        if (i < 0 || h.length < i + 10) return null
+        val raw = h.substring(i + 6, i + 10).toIntOrNull(16) ?: return null
+        val v = raw / 10.0 - 273.1
+        return if (v > -30 && v < 160) v else null
     }
 
     private fun poll() {
         if (!isLive) return
         if (queue.isEmpty()) {
             fastPids.filterNot { it in unsupported }.forEach { queue.addLast(it) }
-            val slow = slowPids.filterNot { it in unsupported }
+            val slow = slowPids.filterNot { it in unsupported } + listOfNotNull(oilDid?.let { "HUILE" })
             if (slow.isNotEmpty()) queue.addLast(slow[slowIndex++ % slow.size])
             if (queue.isEmpty()) return
         }
         val pid = queue.removeFirst()
         val my = session
+        val od = oilDid
+        if (pid == "HUILE" && od != null) {
+            send("22$od", 500) { r ->
+                if (my != session || !isLive) return@send
+                oilFrom(r, od)?.let { values["oil"] = it }
+                poll()
+            }
+            return
+        }
         send("01" + pid + if (fastReply) "1" else "", 800) { r ->
             if (my != session || !isLive) return@send
             val b = bytes(r, pid)
@@ -418,7 +454,7 @@ object OBD {
         timeout?.let { main.removeCallbacks(it) }; timeout = null
         pending = null
         isLive = false
-        unsupported.clear(); queue.clear(); slowIndex = 0; fastReply = true
+        unsupported.clear(); queue.clear(); slowIndex = 0; fastReply = true; oilDid = null
     }
 
     /** "41 0C 1A F8" → [0x1A, 0xF8] */

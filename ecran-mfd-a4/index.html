@@ -402,6 +402,23 @@ async function readOil(){
   const b=await readDid(oilCfg.did);
   if(b){ const v=TFORM[oilCfg.f].f(b); if(v>-40 && v<200) S.oil=v; }
 }
+// Adresses connues de la température d'huile sur les moteurs VW/Audi (dixièmes de kelvin) :
+// 202F = calculateurs essence Simos 18 (EA888, dont le 2.0 TFSI DMSA), 11BE = autres calculateurs du groupe.
+const OIL_KNOWN=['202F','11BE'];
+async function autoOil(){
+  try{ await cmd('ATSH7E0',1000); }catch(e){ return; }     // requêtes adressées au calculateur moteur
+  if(oilCfg && !oilCfg.auto) return;                       // choix fait à la main dans la recherche : on le garde
+  for(const did of OIL_KNOWN){
+    const b=await readDid(did,500); if(!b) continue;
+    const v=TFORM.k10.f(b);
+    if(v>-30 && v<160){
+      oilCfg={did,f:'k10',auto:true}; try{ localStorage.setItem(OIL_KEY,JSON.stringify(oilCfg)); }catch(e){}
+      S.oil=v; D.oil=v; applyCard4();
+      log('Température d\'huile Audi trouvée (adresse '+did+') : '+Math.round(v)+' °C.'); return;
+    }
+  }
+  log('Température d\'huile : adresses connues sans réponse. Essayez la recherche (Réglages).');
+}
 let scanning=false;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function obdLoop(){
@@ -481,7 +498,7 @@ async function initELM(){
   }
   const b=bytes(await cmd('0133',2000),'33'); if(b) baro=b[0];
   log('OBD prêt (pression atmo '+baro+' kPa). Données en direct.');
-  if(oilCfg){ try{ await cmd('ATSH7E0',1000); }catch(e){} }
+  await autoOil();
   mode='obd'; unsupported.clear(); fastReply=true; peak=-1; setSrc(true); obdLoop();   // pic remis à zéro (oublie le mode démo)
 }
 
@@ -570,7 +587,9 @@ document.getElementById('bDemo').onclick=()=>{ mode='demo'; setSrc(false); log('
 // ---------- API pour l'app iOS / CarPlay ----------
 const CAR_PAGES=['p-mon','p-graph','p-lap'];
 window.MFD={
-  set(v){ if(mode!=='native'){ mode='native'; peak=-1; setSrc(true); } Object.assign(S,v); },
+  set(v){ if(mode!=='native'){ mode='native'; peak=-1; setSrc(true); }
+    if('oil' in v && !oilCfg){ oilCfg={did:'app',f:'k10',auto:true}; applyCard4(); }   // huile lue par l'app
+    Object.assign(S,v); },
   source(live){ if(!live && mode==='native'){ mode='demo'; } setSrc(live); },
   log,
   carplay(){ document.body.classList.add('carplay'); resizeGraph(); },
