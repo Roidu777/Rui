@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MFD A4 B9</title>
+<style>
+  :root{
+    --bg:#020604; --panel:#04110b; --grid:#0b2a1c;
+    --g:#3dff9a; --g-dim:#1a7a4c; --g-glow:rgba(61,255,154,.55);
+    --amber:#ffb300; --red:#ff3b3b; --txt:#c8ffe2;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--txt);overflow:hidden;
+    font-family:"DejaVu Sans Mono","Consolas","Menlo",monospace;-webkit-user-select:none;user-select:none}
+  body{display:flex;flex-direction:column}
+  /* effet écran LCD : lignes de balayage */
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px);mix-blend-mode:multiply}
+  header{display:flex;align-items:center;justify-content:space-between;padding:1.2vh 2vw;
+    border-bottom:1px solid var(--grid);font-size:clamp(11px,2.2vh,20px);letter-spacing:.15em}
+  header .brand{color:var(--g);text-shadow:0 0 8px var(--g-glow)}
+  header .status{display:flex;gap:1.5vw;align-items:center}
+  .dot{display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--amber);margin-right:.4em;box-shadow:0 0 6px var(--amber)}
+  .dot.on{background:var(--g);box-shadow:0 0 6px var(--g)}
+  main{flex:1;display:none;padding:2vh 2vw;gap:2vw;min-height:0}
+  main.active{display:grid}
+  nav{display:flex;border-top:1px solid var(--grid)}
+  nav button{flex:1;background:none;border:none;border-right:1px solid var(--grid);color:var(--g-dim);
+    font:inherit;font-size:clamp(11px,2.4vh,22px);letter-spacing:.2em;padding:1.6vh 0;cursor:pointer}
+  nav button:last-child{border-right:none}
+  nav button.sel{color:var(--bg);background:var(--g);text-shadow:none}
+
+  .card{background:var(--panel);border:1px solid var(--grid);border-radius:6px;padding:1.6vh 1.4vw;
+    display:flex;flex-direction:column;min-height:0;position:relative}
+  .label{font-size:clamp(10px,2vh,18px);color:var(--g-dim);letter-spacing:.2em}
+  .val{font-size:clamp(20px,7vh,72px);color:var(--g);text-shadow:0 0 12px var(--g-glow);line-height:1;font-variant-numeric:tabular-nums}
+  .unit{font-size:.35em;color:var(--g-dim);margin-left:.3em}
+  .warn .val{color:var(--amber);text-shadow:0 0 12px rgba(255,179,0,.6)}
+  .crit .val{color:var(--red);text-shadow:0 0 12px rgba(255,59,59,.7)}
+
+  /* barres segmentées */
+  .bar{display:flex;gap:3px;height:2.4vh;margin-top:auto}
+  .bar i{flex:1;background:#06251a;border-radius:1px}
+  .bar i.l{background:var(--g);box-shadow:0 0 6px var(--g-glow)}
+  .bar i.l.a{background:var(--amber);box-shadow:0 0 6px var(--amber)}
+  .bar i.l.r{background:var(--red);box-shadow:0 0 6px var(--red)}
+
+  /* PAGE 1 : MONITEUR */
+  #p-mon{grid-template-columns:1.25fr 1fr 1fr;grid-template-rows:1fr 1fr}
+  #p-mon .big{grid-row:1/3}
+  svg{width:100%;height:100%;display:block}
+
+  /* PAGE 2 : GRAPHE */
+  #p-graph{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .tabs{display:flex;gap:1vw}
+  .tabs button{background:none;border:1px solid var(--g-dim);color:var(--g-dim);font:inherit;
+    font-size:clamp(10px,2vh,18px);padding:.8vh 1.2vw;border-radius:4px;cursor:pointer;letter-spacing:.1em}
+  .tabs button.sel{border-color:var(--g);color:var(--g);box-shadow:0 0 8px var(--g-glow) inset}
+  canvas{width:100%;height:100%;display:block}
+
+  /* PAGE 3 : CHRONO */
+  #p-lap{grid-template-columns:1.4fr 1fr;grid-template-rows:1fr}
+  .laps{overflow:auto;font-size:clamp(12px,2.6vh,24px);line-height:1.8}
+  .laps div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--grid)}
+  .laps .best{color:var(--g);text-shadow:0 0 6px var(--g-glow)}
+  .btns{display:flex;gap:1vw;margin-top:auto}
+  .btns button{flex:1;padding:2vh 0;font:inherit;font-size:clamp(12px,2.6vh,24px);letter-spacing:.2em;
+    background:none;color:var(--g);border:1px solid var(--g);border-radius:4px;cursor:pointer}
+  .btns button:active{background:var(--g);color:var(--bg)}
+
+  /* PAGE 4 : RÉGLAGES */
+  #p-set{grid-template-columns:1fr 1fr;align-content:start}
+  #p-set .card{gap:1.2vh;font-size:clamp(12px,2.4vh,22px)}
+  #p-set button{font:inherit;padding:1.4vh 1vw;background:none;color:var(--g);border:1px solid var(--g);border-radius:4px;cursor:pointer;letter-spacing:.1em}
+  #p-set p{color:var(--g-dim);font-size:.8em;line-height:1.5}
+  #log{font-size:.75em;color:var(--g-dim);white-space:pre-wrap;max-height:20vh;overflow:auto}
+
+  @media (max-aspect-ratio:4/3){
+    #p-mon{grid-template-columns:1fr 1fr;grid-template-rows:1.4fr 1fr 1fr}
+    #p-mon .big{grid-column:1/3;grid-row:auto}
+    #p-lap,#p-set{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">MULTI FUNCTION DISPLAY</span>
+  <span class="status"><span id="src"><span class="dot"></span>DÉMO</span><span id="clock">--:--</span></span>
+</header>
+
+<!-- PAGE 1 : MONITEUR -->
+<main id="p-mon" class="active">
+  <div class="card big">
+    <span class="label">BOOST</span>
+    <svg viewBox="0 0 300 260" id="boostGauge"></svg>
+  </div>
+  <div class="card" data-k="oil"><span class="label">TEMP. HUILE</span><span class="val">--<span class="unit">°C</span></span><div class="bar"></div></div>
+  <div class="card" data-k="water"><span class="label">TEMP. EAU</span><span class="val">--<span class="unit">°C</span></span><div class="bar"></div></div>
+  <div class="card" data-k="thr"><span class="label">PAPILLON</span><span class="val">--<span class="unit">%</span></span><div class="bar"></div></div>
+  <div class="card" data-k="iat"><span class="label">TEMP. ADMISSION</span><span class="val">--<span class="unit">°C</span></span><div class="bar"></div></div>
+</main>
+
+<!-- PAGE 2 : GRAPHE -->
+<main id="p-graph">
+  <div class="tabs" id="gtabs">
+    <button data-g="boost" class="sel">BOOST</button>
+    <button data-g="rpm">RÉGIME</button>
+    <button data-g="thr">PAPILLON</button>
+    <button data-g="water">EAU</button>
+  </div>
+  <div class="card"><canvas id="graph"></canvas></div>
+</main>
+
+<!-- PAGE 3 : CHRONO -->
+<main id="p-lap">
+  <div class="card">
+    <span class="label">CHRONO</span>
+    <span class="val" id="lapNow" style="font-size:clamp(28px,14vh,150px)">0:00.00</span>
+    <span class="label" style="margin-top:2vh">VITESSE / RÉGIME</span>
+    <span class="val" id="spdRpm">0<span class="unit">km/h</span> 0<span class="unit">tr/min</span></span>
+    <div class="btns"><button id="bStart">START</button><button id="bLap">TOUR</button><button id="bReset">RAZ</button></div>
+  </div>
+  <div class="card"><span class="label">TOURS</span><div class="laps" id="laps"></div></div>
+</main>
+
+<!-- PAGE 4 : RÉGLAGES -->
+<main id="p-set">
+  <div class="card">
+    <span class="label">SOURCE DE DONNÉES</span>
+    <button id="bDemo">MODE DÉMO</button>
+    <button id="bObd">CONNEXION OBD-II (ELM327 USB)</button>
+    <p>Branchez un adaptateur ELM327 USB sur la prise OBD de l'A4 (sous le volant, côté gauche) et sur la tablette / le Raspberry Pi. Nécessite Chrome ou Edge (Web Serial).</p>
+    <div id="log"></div>
+  </div>
+  <div class="card">
+    <span class="label">ALERTES</span>
+    <p>Eau &gt; 110 °C, huile &gt; 125 °C, admission &gt; 60 °C : passage en orange puis rouge.</p>
+    <p>Boost max affiché : 1,5 bar (le 2.0 TFSI d'origine plafonne vers 1,2–1,4 bar ; le 1.4/35 TFSI plus bas).</p>
+    <button id="bFull">PLEIN ÉCRAN</button>
+  </div>
+</main>
+
+<nav id="nav">
+  <button data-p="p-mon" class="sel">MONITEUR</button>
+  <button data-p="p-graph">GRAPHE</button>
+  <button data-p="p-lap">CHRONO</button>
+  <button data-p="p-set">RÉGLAGES</button>
+</nav>
+
+<script>
+"use strict";
+// ---------- État des capteurs ----------
+const S = {boost:0, rpm:800, speed:0, oil:20, water:20, thr:0, iat:20, volt:12.6};
+const CFG = { // min, max, seuil orange, seuil rouge
+  oil:[40,150,125,135], water:[40,130,110,118], thr:[0,100,999,999], iat:[0,80,60,70]
+};
+const HIST = {boost:[],rpm:[],thr:[],water:[]}, HMAX = 300;
+
+// ---------- Navigation ----------
+const nav = document.getElementById('nav');
+nav.onclick = e => {
+  const b = e.target.closest('button'); if(!b) return;
+  nav.querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b));
+  document.querySelectorAll('main').forEach(m=>m.classList.toggle('active',m.id===b.dataset.p));
+  resizeGraph();
+};
+
+// ---------- Barres segmentées ----------
+document.querySelectorAll('.bar').forEach(b=>{ for(let i=0;i<20;i++) b.appendChild(document.createElement('i')); });
+function setCard(k){
+  const c = document.querySelector(`.card[data-k="${k}"]`), [mn,mx,w,r] = CFG[k], v = S[k];
+  c.querySelector('.val').firstChild.nodeValue = Math.round(v);
+  c.classList.toggle('warn', v>=w && v<r); c.classList.toggle('crit', v>=r);
+  const n = Math.round(Math.max(0,Math.min(1,(v-mn)/(mx-mn)))*20);
+  c.querySelectorAll('.bar i').forEach((s,i)=>{
+    const sv = mn+(i+1)/20*(mx-mn);
+    s.className = i<n ? 'l'+(sv>=r?' r':sv>=w?' a':'') : '';
+  });
+}
+
+// ---------- Jauge de boost (arc segmenté) ----------
+const G = document.getElementById('boostGauge'), NS='http://www.w3.org/2000/svg';
+const BMIN=-1, BMAX=1.5, A0=-225, A1=45, CX=150, CY=150, R=115, SEG=50;
+const pol=(a,r)=>[CX+r*Math.cos(a*Math.PI/180), CY+r*Math.sin(a*Math.PI/180)];
+const segs=[];
+for(let i=0;i<SEG;i++){
+  const a=A0+(A1-A0)*(i+.15)/SEG, b=A0+(A1-A0)*(i+.85)/SEG;
+  const [x1,y1]=pol(a,R),[x2,y2]=pol(b,R),[x3,y3]=pol(b,R-22),[x4,y4]=pol(a,R-22);
+  const p=document.createElementNS(NS,'path');
+  p.setAttribute('d',`M${x1},${y1}A${R},${R} 0 0 1 ${x2},${y2}L${x3},${y3}A${R-22},${R-22} 0 0 0 ${x4},${y4}Z`);
+  p.setAttribute('fill','#06251a'); G.appendChild(p); segs.push(p);
+}
+for(let v=BMIN; v<=BMAX+1e-9; v+=0.5){
+  const a=A0+(A1-A0)*(v-BMIN)/(BMAX-BMIN), [x,y]=pol(a,R+16);
+  const t=document.createElementNS(NS,'text');
+  Object.entries({x,y:y+5,fill:'#1a7a4c','font-size':13,'text-anchor':'middle','font-family':'monospace'}).forEach(([k,val])=>t.setAttribute(k,val));
+  t.textContent=v.toFixed(1); G.appendChild(t);
+}
+const mk=(y,size,fill,txt)=>{const t=document.createElementNS(NS,'text');
+  Object.entries({x:CX,y,fill,'font-size':size,'text-anchor':'middle','font-family':'monospace'}).forEach(([k,v])=>t.setAttribute(k,v));
+  t.textContent=txt; G.appendChild(t); return t;};
+const bTxt=mk(165,54,'#3dff9a','0.00'); bTxt.style.filter='drop-shadow(0 0 6px rgba(61,255,154,.6))';
+mk(190,14,'#1a7a4c','bar');
+const pkTxt=mk(250,14,'#1a7a4c','PIC 0.00');
+let peak=0;
+function drawBoost(){
+  const v=S.boost; peak=Math.max(peak,v);
+  bTxt.textContent=(v<0?'':' ')+v.toFixed(2);
+  pkTxt.textContent='PIC '+peak.toFixed(2);
+  const n=Math.round((v-BMIN)/(BMAX-BMIN)*SEG), zero=Math.round((0-BMIN)/(BMAX-BMIN)*SEG);
+  segs.forEach((s,i)=>{
+    let f='#06251a';
+    if(i<n) f = i<zero ? '#1a7a4c' : (i>=SEG*0.9 ? '#ff3b3b' : i>=SEG*0.78 ? '#ffb300' : '#3dff9a');
+    s.setAttribute('fill',f);
+  });
+}
+pkTxt.style.cursor='pointer'; pkTxt.addEventListener('click',()=>peak=S.boost);
+
+// ---------- Graphe ----------
+const cv=document.getElementById('graph'), ctx=cv.getContext('2d');
+let gKey='boost';
+const GR={boost:[-1,1.5,'bar'],rpm:[0,7000,'tr/min'],thr:[0,100,'%'],water:[40,130,'°C']};
+document.getElementById('gtabs').onclick=e=>{const b=e.target.closest('button'); if(!b)return;
+  gKey=b.dataset.g; document.querySelectorAll('#gtabs button').forEach(x=>x.classList.toggle('sel',x===b));};
+function resizeGraph(){const r=cv.getBoundingClientRect(), d=devicePixelRatio||1;
+  cv.width=Math.max(1,r.width*d); cv.height=Math.max(1,r.height*d);}
+addEventListener('resize',resizeGraph);
+function drawGraph(){
+  if(!document.getElementById('p-graph').classList.contains('active')) return;
+  const W=cv.width,H=cv.height,[mn,mx,u]=GR[gKey],d=HIST[gKey],sc=devicePixelRatio||1;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#0b2a1c'; ctx.lineWidth=1; ctx.fillStyle='#1a7a4c'; ctx.font=`${12*sc}px monospace`;
+  for(let i=0;i<=5;i++){const y=H-H*i/5; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
+    ctx.fillText((mn+(mx-mn)*i/5).toFixed(gKey==='boost'?1:0)+' '+u, 6*sc, Math.max(14*sc,y-4*sc));}
+  if(d.length<2) return;
+  ctx.beginPath();
+  d.forEach((v,i)=>{const x=W*i/(HMAX-1), y=H-(v-mn)/(mx-mn)*H; i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+  ctx.strokeStyle='#3dff9a'; ctx.lineWidth=2.5*sc; ctx.shadowColor='#3dff9a'; ctx.shadowBlur=10*sc; ctx.stroke(); ctx.shadowBlur=0;
+}
+
+// ---------- Chrono ----------
+let t0=0, run=false, lapStart=0, laps=[];
+const fmt=ms=>{const m=Math.floor(ms/60000), s=(ms%60000)/1000; return m+':'+s.toFixed(2).padStart(5,'0');};
+document.getElementById('bStart').onclick=()=>{ if(run){run=false;} else {run=true; t0=performance.now(); lapStart=t0;} };
+document.getElementById('bLap').onclick=()=>{ if(!run)return; const n=performance.now(); laps.push(n-lapStart); lapStart=n; drawLaps(); };
+document.getElementById('bReset').onclick=()=>{ run=false; laps=[]; lapStart=t0=performance.now(); document.getElementById('lapNow').textContent='0:00.00'; drawLaps(); };
+function drawLaps(){ const best=Math.min(...laps);
+  document.getElementById('laps').innerHTML=laps.map((l,i)=>`<div class="${l===best?'best':''}"><span>T${i+1}</span><span>${fmt(l)}</span></div>`).reverse().join(''); }
+
+// ---------- Horloge + boucle d'affichage ----------
+function frame(){
+  drawBoost(); ['oil','water','thr','iat'].forEach(setCard); drawGraph();
+  if(run) document.getElementById('lapNow').textContent=fmt(performance.now()-lapStart);
+  const sr=document.getElementById('spdRpm');
+  sr.childNodes[0].nodeValue=Math.round(S.speed); sr.childNodes[2].nodeValue=' '+Math.round(S.rpm);
+  requestAnimationFrame(frame);
+}
+setInterval(()=>{ for(const k in HIST){HIST[k].push(S[k]); if(HIST[k].length>HMAX)HIST[k].shift();}
+  const d=new Date(); document.getElementById('clock').textContent=d.toTimeString().slice(0,5); },100);
+
+// ---------- Source : DÉMO ----------
+let mode='demo', demoT=0;
+function demoTick(){
+  if(mode!=='demo') return;
+  demoT+=0.05;
+  const thr = Math.max(0, Math.min(100, 50+50*Math.sin(demoT*0.7)+20*Math.sin(demoT*2.3)));
+  S.thr += (thr-S.thr)*0.2;
+  S.rpm += ((900+S.thr*58)-S.rpm)*0.08;
+  S.boost += ((S.thr>25 ? (S.thr/100)*1.35*Math.min(1,S.rpm/3000) : -0.6+S.thr*0.01)-S.boost)*0.12;
+  S.speed += (S.thr/100*180-S.speed)*0.01;
+  S.water += (92+S.thr*0.08-S.water)*0.01;
+  S.oil   += (100+S.thr*0.22-S.oil)*0.005;
+  S.iat   += (28+S.boost*12-S.iat)*0.03;
+}
+setInterval(demoTick,50);
+
+// ---------- Source : OBD-II (ELM327 via Web Serial) ----------
+const logEl=document.getElementById('log');
+const log=m=>{logEl.textContent=(m+'\n'+logEl.textContent).slice(0,2000);};
+function setSrc(live){document.getElementById('src').innerHTML=`<span class="dot ${live?'on':''}"></span>${live?'OBD-II':'DÉMO'}`;}
+let port, reader, writer, buf='';
+async function cmd(c,timeout=1500){
+  buf=''; await writer.write(new TextEncoder().encode(c+'\r'));
+  const end=performance.now()+timeout;
+  while(performance.now()<end){
+    const {value,done}=await Promise.race([reader.read(), new Promise(r=>setTimeout(()=>r({value:null}),timeout))]);
+    if(done) throw new Error('port fermé');
+    if(value){ buf+=new TextDecoder().decode(value); if(buf.includes('>')) break; }
+  }
+  return buf.replace(/[\r\n>]/g,' ').replace(/SEARCHING\.\.\./g,'').trim();
+}
+function bytes(resp,pid){ // "41 0C 1A F8" -> [0x1A,0xF8]
+  const h=resp.replace(/\s+/g,'').toUpperCase(), key='41'+pid, i=h.indexOf(key);
+  if(i<0) return null; const out=[]; for(let j=i+4;j+1<h.length;j+=2) out.push(parseInt(h.substr(j,2),16)); return out;
+}
+let baro=101; // kPa
+const PIDS={
+  '0C':b=>S.rpm=(b[0]*256+b[1])/4,
+  '0D':b=>S.speed=b[0],
+  '05':b=>S.water=b[0]-40,
+  '0F':b=>S.iat=b[0]-40,
+  '11':b=>S.thr=b[0]*100/255,
+  '0B':b=>S.boost=(b[0]-baro)/100,      // pression collecteur absolue -> relative (bar)
+  '5C':b=>S.oil=b[0]-40,                // pas toujours exposé par l'ECU Audi
+};
+let unsupported=new Set();
+async function obdLoop(){
+  while(mode==='obd'){
+    for(const pid in PIDS){
+      if(unsupported.has(pid)||mode!=='obd') continue;
+      try{ const r=await cmd('01'+pid,800), b=bytes(r,pid);
+        if(b&&b.length) PIDS[pid](b); else if(/NO DATA|\?/.test(r)){unsupported.add(pid); log('PID 01'+pid+' non supporté');}
+      }catch(e){ log('Erreur : '+e.message); mode='demo'; setSrc(false); return; }
+    }
+  }
+}
+document.getElementById('bObd').onclick=async()=>{
+  if(!('serial' in navigator)){ log('Web Serial indisponible : utilisez Chrome ou Edge.'); return; }
+  try{
+    port=await navigator.serial.requestPort(); await port.open({baudRate:38400});
+    reader=port.readable.getReader(); writer=port.writable.getWriter();
+    for(const c of ['ATZ','ATE0','ATL0','ATS1','ATH0','ATSP0']) log(c+' → '+await cmd(c,2500));
+    const b=bytes(await cmd('0133',2000),'33'); if(b) baro=b[0]; log('Pression atmo : '+baro+' kPa');
+    mode='obd'; unsupported.clear(); setSrc(true); obdLoop();
+  }catch(e){ log('Connexion impossible : '+e.message); }
+};
+document.getElementById('bDemo').onclick=()=>{ mode='demo'; setSrc(false); log('Mode démo'); };
+document.getElementById('bFull').onclick=()=>document.documentElement.requestFullscreen?.();
+
+resizeGraph(); frame();
+</script>
+</body>
+</html>
