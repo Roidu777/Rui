@@ -1,0 +1,23 @@
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        true
+    }
+}
+
+/// Écran du téléphone : même tableau de bord, avec l'onglet Réglages pour connecter l'adaptateur OBD.
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let ws = scene as? UIWindowScene else { return }
+        let w = UIWindow(windowScene: ws)
+        w.rootViewController = DashboardViewController(carPlay: false)
+        w.makeKeyAndVisible()
+        window = w
+        UIApplication.shared.isIdleTimerDisabled = true   // l'écran du téléphone ne se met pas en veille
+    }
+}

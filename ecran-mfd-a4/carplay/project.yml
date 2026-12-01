@@ -1,0 +1,23 @@
+# Génère MFD.xcodeproj avec XcodeGen :  brew install xcodegen  puis  xcodegen
+name: MFD
+options:
+  bundleIdPrefix: fr.perso
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  MFD:
+    type: application
+    platform: iOS
+    sources:
+      - path: MFD
+      - path: ../index.html        # la même page que la version navigateur
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.perso.mfd   # à remplacer par un identifiant à vous
+        INFOPLIST_FILE: Support/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Support/MFD.entitlements
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO

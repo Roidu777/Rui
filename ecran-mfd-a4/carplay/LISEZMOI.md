@@ -1,0 +1,53 @@
+# Écran MFD sur l'Audi A4 B9 via Apple CarPlay
+
+Une app iPhone qui affiche le tableau de bord (`../index.html`) sur l'écran MMI quand l'iPhone est connecté en CarPlay.
+Les données moteur viennent d'un adaptateur OBD-II Bluetooth branché sur la voiture.
+
+## Ce qu'il vous faut
+
+| | |
+|---|---|
+| Un **Mac** avec **Xcode 15 ou plus récent** | Obligatoire : on ne peut pas compiler une app iPhone sans ça. |
+| Un **compte Apple Developer** payant (99 €/an) | Nécessaire pour l'autorisation CarPlay. Un compte gratuit ne suffit pas. |
+| L'**autorisation CarPlay d'Apple** | À demander, voir l'étape 2. **Sans elle, l'app ne s'affichera pas dans la voiture** (elle marchera dans le simulateur seulement). |
+| Un iPhone sous **iOS 16 ou plus récent** | |
+| Un adaptateur **ELM327 en Bluetooth LE (4.0)** | Ex. Vgate iCar Pro BLE, OBDLink CX, Veepeak OBDCheck BLE+. Les modèles Bluetooth « classique » ou Wi-Fi bas de gamme **ne marchent pas** avec un iPhone. |
+
+## Étapes
+
+1. **Générer le projet Xcode** (dans le Terminal du Mac, depuis ce dossier) :
+   ```sh
+   brew install xcodegen
+   xcodegen
+   open MFD.xcodeproj
+   ```
+2. **Demander l'autorisation CarPlay** sur https://developer.apple.com/contact/carplay/
+   - Catégorie : **Navigation** (c'est la seule qui permet d'afficher un écran personnalisé).
+   - Apple répond en général sous quelques jours à quelques semaines. Elle peut refuser, puisque l'app ne fait pas de guidage. Dans ce cas, voir « Plan B » plus bas.
+   - Une fois l'accès accordé : developer.apple.com → Certificates, IDs & Profiles → votre App ID → cochez **CarPlay Navigation**, puis créez un profil de provisionnement qui l'inclut.
+3. **Dans Xcode** : cible MFD → onglet *Signing & Capabilities* → choisissez votre équipe et mettez un identifiant à vous (ex. `com.votrenom.mfd`, à reporter dans `project.yml`).
+4. **Tester sans voiture** : lancez sur le simulateur iPhone puis menu *I/O → External Displays → CarPlay*. L'écran CarPlay s'ouvre avec le tableau de bord (ici l'autorisation d'Apple n'est pas vérifiée).
+5. **Installer sur l'iPhone** : branchez l'iPhone au Mac, sélectionnez-le dans Xcode, ▶︎ Run.
+6. **Dans la voiture** :
+   - Branchez l'adaptateur OBD (prise sous le volant, à gauche), mettez le contact.
+   - Ouvrez l'app MFD sur l'iPhone → onglet **RÉGLAGES** → **CONNEXION OBD-II** → choisissez l'adaptateur.
+   - Connectez l'iPhone en CarPlay (câble USB ou sans fil selon votre MMI) et ouvrez l'icône **MFD** sur l'écran de l'Audi.
+
+## Utilisation sur l'écran de l'Audi
+
+CarPlay ne transmet pas les touchers directement à l'écran personnalisé. On utilise donc les boutons de la barre du haut :
+
+- **Page** : Moniteur → Graphe → Chrono
+- **Chrono** : 1er appui démarre, appuis suivants = tour (à utiliser sur circuit)
+- **RAZ** : remet le chrono à zéro
+
+## Bon à savoir
+
+- **Température d'huile** : souvent non fournie en OBD standard par les Audi. La case reste alors sur la valeur démo/initiale et le journal affiche « PID 015C non supporté ».
+- **Boost** = pression collecteur − pression atmosphérique, lues en OBD. La fréquence de rafraîchissement dépend de l'adaptateur, environ 3 à 10 mesures par seconde et par valeur.
+- Sans adaptateur connecté, l'écran tourne en **mode démo** (valeurs simulées).
+- Une app de type « navigation » qui ne fait pas de navigation serait refusée sur l'App Store. Ce projet est fait pour **votre usage personnel**, installé depuis Xcode. Avec un compte payant, l'app installée reste valable 1 an avant d'être réinstallée.
+
+## Plan B si Apple refuse l'autorisation Navigation
+
+Apple propose depuis iOS 16 la catégorie **« Driving Task »** (tâches liées à la conduite), plus facile à obtenir. Elle n'autorise que des écrans standard (listes, grilles) et pas un dessin libre. On pourrait afficher les valeurs (boost, températures…) sous forme de liste mise à jour en direct, mais sans la jauge animée.

@@ -76,6 +76,10 @@
   #p-set p{color:var(--g-dim);font-size:.8em;line-height:1.5}
   #log{font-size:.75em;color:var(--g-dim);white-space:pre-wrap;max-height:20vh;overflow:auto}
 
+  /* Mode CarPlay : pas de barre de navigation tactile (pilotée par les boutons CarPlay) */
+  body.carplay nav{display:none}
+  body.carplay header{padding:.6vh 2vw}
+
   @media (max-aspect-ratio:4/3){
     #p-mon{grid-template-columns:1fr 1fr;grid-template-rows:1.4fr 1fr 1fr}
     #p-mon .big{grid-column:1/3;grid-row:auto}
@@ -159,12 +163,12 @@ const HIST = {boost:[],rpm:[],thr:[],water:[]}, HMAX = 300;
 
 // ---------- Navigation ----------
 const nav = document.getElementById('nav');
-nav.onclick = e => {
-  const b = e.target.closest('button'); if(!b) return;
-  nav.querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x===b));
-  document.querySelectorAll('main').forEach(m=>m.classList.toggle('active',m.id===b.dataset.p));
+function showPage(id){
+  nav.querySelectorAll('button').forEach(x=>x.classList.toggle('sel',x.dataset.p===id));
+  document.querySelectorAll('main').forEach(m=>m.classList.toggle('active',m.id===id));
   resizeGraph();
-};
+}
+nav.onclick = e => { const b = e.target.closest('button'); if(b) showPage(b.dataset.p); };
 
 // ---------- Barres segmentées ----------
 document.querySelectorAll('.bar').forEach(b=>{ for(let i=0;i<20;i++) b.appendChild(document.createElement('i')); });
@@ -242,9 +246,12 @@ function drawGraph(){
 // ---------- Chrono ----------
 let t0=0, run=false, lapStart=0, laps=[];
 const fmt=ms=>{const m=Math.floor(ms/60000), s=(ms%60000)/1000; return m+':'+s.toFixed(2).padStart(5,'0');};
-document.getElementById('bStart').onclick=()=>{ if(run){run=false;} else {run=true; t0=performance.now(); lapStart=t0;} };
-document.getElementById('bLap').onclick=()=>{ if(!run)return; const n=performance.now(); laps.push(n-lapStart); lapStart=n; drawLaps(); };
-document.getElementById('bReset').onclick=()=>{ run=false; laps=[]; lapStart=t0=performance.now(); document.getElementById('lapNow').textContent='0:00.00'; drawLaps(); };
+function chronoStart(){ if(run){run=false;} else {run=true; t0=performance.now(); lapStart=t0;} }
+function chronoLap(){ if(!run)return; const n=performance.now(); laps.push(n-lapStart); lapStart=n; drawLaps(); }
+function chronoReset(){ run=false; laps=[]; lapStart=t0=performance.now(); document.getElementById('lapNow').textContent='0:00.00'; drawLaps(); }
+document.getElementById('bStart').onclick=chronoStart;
+document.getElementById('bLap').onclick=chronoLap;
+document.getElementById('bReset').onclick=chronoReset;
 function drawLaps(){ const best=Math.min(...laps);
   document.getElementById('laps').innerHTML=laps.map((l,i)=>`<div class="${l===best?'best':''}"><span>T${i+1}</span><span>${fmt(l)}</span></div>`).reverse().join(''); }
 
@@ -315,7 +322,11 @@ async function obdLoop(){
     }
   }
 }
+// Dans l'app iOS, la connexion OBD (ELM327 Bluetooth LE) est faite en natif.
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mfd);
+if(NATIVE) document.getElementById('bObd').textContent='CONNEXION OBD-II (ELM327 BLUETOOTH)';
 document.getElementById('bObd').onclick=async()=>{
+  if(NATIVE){ window.webkit.messageHandlers.mfd.postMessage('connect'); log('Recherche d\'un adaptateur Bluetooth…'); return; }
   if(!('serial' in navigator)){ log('Web Serial indisponible : utilisez Chrome ou Edge.'); return; }
   try{
     port=await navigator.serial.requestPort(); await port.open({baudRate:38400});
@@ -325,7 +336,23 @@ document.getElementById('bObd').onclick=async()=>{
     mode='obd'; unsupported.clear(); setSrc(true); obdLoop();
   }catch(e){ log('Connexion impossible : '+e.message); }
 };
-document.getElementById('bDemo').onclick=()=>{ mode='demo'; setSrc(false); log('Mode démo'); };
+document.getElementById('bDemo').onclick=()=>{ mode='demo'; setSrc(false); log('Mode démo');
+  if(NATIVE) window.webkit.messageHandlers.mfd.postMessage('disconnect'); };
+
+// ---------- API pour l'app iOS / CarPlay ----------
+const CAR_PAGES=['p-mon','p-graph','p-lap'];
+window.MFD={
+  set(v){ if(mode!=='native'){ mode='native'; setSrc(true); } Object.assign(S,v); },
+  source(live){ if(!live && mode==='native'){ mode='demo'; } setSrc(live); },
+  log,
+  carplay(){ document.body.classList.add('carplay'); resizeGraph(); },
+  nextPage(){ const cur=document.querySelector('main.active').id;
+    const i=CAR_PAGES.indexOf(cur); showPage(CAR_PAGES[(i+1)%CAR_PAGES.length]); },
+  chrono(){ if(!document.getElementById('p-lap').classList.contains('active')) showPage('p-lap');
+    run ? chronoLap() : chronoStart(); },
+  chronoStop(){ run=false; },
+  chronoReset,
+};
 document.getElementById('bFull').onclick=()=>document.documentElement.requestFullscreen?.();
 
 resizeGraph(); frame();
