@@ -55,8 +55,8 @@ CarPlay ne transmet pas les touchers directement à l'écran personnalisé. On u
 
 ## Bon à savoir
 
-- **Température d'huile** : souvent non fournie en OBD standard par les Audi. La case reste alors sur la valeur démo/initiale et le journal affiche « PID 015C non supporté ».
-- **Boost** = pression collecteur − pression atmosphérique, lues en OBD. La fréquence de rafraîchissement dépend de l'adaptateur, environ 3 à 10 mesures par seconde et par valeur.
+- **Charge moteur** à la place de la température d'huile, que les Audi ne fournissent généralement pas en OBD standard.
+- **Boost** = pression collecteur − pression atmosphérique, lues en OBD. Boost, régime et papillon sont lus en priorité ; l'affichage est lissé entre deux mesures.
 - Sans adaptateur connecté, l'écran tourne en **mode démo** (valeurs simulées).
 - Une app de type « navigation » qui ne fait pas de navigation serait refusée sur l'App Store. Ce projet est fait pour **votre usage personnel**, installé depuis Xcode. Avec un compte payant, l'app installée reste valable 1 an avant d'être réinstallée.
 

@@ -35,9 +35,12 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     private var baro = 101.0
     private var unsupported = Set<String>()
-    private var pidIndex = 0
-    // Régime, vitesse, pression collecteur, papillon, eau, admission, huile
-    private let pids = ["0C", "0D", "0B", "11", "05", "0F", "5C"]
+    // Boost, régime et papillon lus à chaque tour ; une valeur lente intercalée (charge, vitesse, eau, admission).
+    private let fastPids = ["0B", "0C", "11"]
+    private let slowPids = ["04", "0D", "05", "0F"]
+    private var slowIndex = 0
+    private var queue: [String] = []
+    private var fastReply = true   // suffixe « 1 » : réponse immédiate de l'ELM327
 
     private let lastKey = "obd.dernierAdaptateur"
 
@@ -242,7 +245,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     private func initELM() {
-        let cmds = ["ATZ", "ATE0", "ATL0", "ATS1", "ATH0", "ATAT1", "ATSP6"]   // ATSP6 = CAN 11 bits 500 kb/s (Audi B9)
+        let cmds = ["ATZ", "ATE0", "ATL0", "ATS1", "ATH0", "ATAT2", "ATSP6"]   // ATSP6 = CAN 11 bits 500 kb/s (Audi B9)
         func step(_ i: Int) {
             guard i < cmds.count else {
                 send("0100", timeout: 5) { [weak self] r in   // réveille le bus et vérifie que la voiture répond
@@ -276,14 +279,20 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     private func poll() {
         guard isLive else { return }
-        let active = pids.filter { !unsupported.contains($0) }
-        guard !active.isEmpty else { return }
-        let pid = active[pidIndex % active.count]
-        pidIndex += 1
-        send("01" + pid, timeout: 0.8) { [weak self] r in
+        if queue.isEmpty {
+            queue = fastPids.filter { !unsupported.contains($0) }
+            let slow = slowPids.filter { !unsupported.contains($0) }
+            if !slow.isEmpty { queue.append(slow[slowIndex % slow.count]); slowIndex += 1 }
+            if queue.isEmpty { return }
+        }
+        let pid = queue.removeFirst()
+        send("01" + pid + (fastReply ? "1" : ""), timeout: 0.8) { [weak self] r in
             guard let self, self.isLive else { return }
             if let b = Self.bytes(r, pid: pid), !b.isEmpty {
                 self.apply(pid, b.map(Double.init))
+            } else if self.fastReply && r.contains("?") {
+                self.fastReply = false          // adaptateur trop ancien : on repasse en mode normal
+                self.queue.insert(pid, at: 0)
             } else if r.contains("NO DATA") || r.contains("?") {
                 self.unsupported.insert(pid)
                 self.log("PID 01\(pid) non fourni par la voiture.")
@@ -300,7 +309,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         case "0F": values["iat"] = b[0] - 40
         case "11": values["thr"] = b[0] * 100 / 255
         case "0B": values["boost"] = (b[0] - baro) / 100   // pression collecteur → bar relatif
-        case "5C": values["oil"] = b[0] - 40
+        case "04": values["load"] = b[0] * 100 / 255
         default: break
         }
     }
@@ -332,7 +341,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         peripheral = nil; writeChar = nil
         tcp?.stateUpdateHandler = nil
         tcp?.cancel(); tcp = nil
-        unsupported = []; pidIndex = 0
+        unsupported = []; queue = []; slowIndex = 0; fastReply = true
     }
 
     private func log(_ m: String) {
