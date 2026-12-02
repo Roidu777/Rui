@@ -195,6 +195,7 @@
     <button id="bWifi" hidden>CONNEXION OBD-II (ELM327 WI-FI)</button>
     <button id="bUsb">CONNEXION OBD-II (ELM327 USB)</button>
     <span class="label" style="margin-top:1vh">TEMPÉRATURE D'HUILE (AUDI)</span>
+    <div class="th"><span>Huile sur la jauge Audi (environ)</span><input id="oilRef" type="number" inputmode="numeric" placeholder="ex. 80"><span>°C</span></div>
     <button id="bOilScan">RECHERCHER LA TEMPÉRATURE D'HUILE</button>
     <p>Lecture seule, sans risque : moteur chaud, au ralenti, à l'arrêt. Dure 1 à 3 minutes.</p>
     <div id="oilResults" class="oilres"></div>
@@ -431,12 +432,16 @@ const TFORM={ // façons possibles de coder une température
   a40:{nom:'A−40', f:b=>b[0]-40},
   k10:{nom:'Kelvin÷10', f:b=>b.length>1 ? (b[0]*256+b[1])/10-273.1 : NaN},
   c10:{nom:'÷10−40', f:b=>b.length>1 ? (b[0]*256+b[1])/10-40 : NaN},
-  c1:{nom:'A', f:b=>b[0]},
 };
+// Session de diagnostic étendue (commande UDS 10 03) : certaines valeurs Simos ne répondent qu'avec elle.
+// Elle ne modifie rien ; le calculateur la referme seul après quelques secondes sans requête.
+let lastExt=0;
+async function extSession(){ const r=await cmd('1003',600); lastExt=performance.now(); return /50\s*03/.test(r); }
 function bytes22(resp,did){ const h=resp.replace(/\s+/g,'').toUpperCase(), i=h.indexOf('62'+did);
   if(i<0) return null; const out=[]; for(let j=i+6;j+1<h.length && out.length<4;j+=2) out.push(parseInt(h.substr(j,2),16)); return out.length?out:null; }
 async function readDid(did,t=400){ return bytes22(await cmd('22'+did,t),did); }
 async function readOil(){
+  if(oilCfg.ext && performance.now()-lastExt>2000) await extSession();
   const b=await readDid(oilCfg.did);
   if(b){ const v=TFORM[oilCfg.f].f(b); if(v>-40 && v<200) S.oil=v; }
 }
@@ -446,13 +451,16 @@ const OIL_KNOWN=['202F','11BE'];
 async function autoOil(){
   try{ await cmd('ATSH7E0',1000); }catch(e){ return; }     // requêtes adressées au calculateur moteur
   if(oilCfg && !oilCfg.auto) return;                       // choix fait à la main dans la recherche : on le garde
-  for(const did of OIL_KNOWN){
-    const b=await readDid(did,500); if(!b) continue;
-    const v=TFORM.k10.f(b);
-    if(v>-30 && v<160){
-      oilCfg={did,f:'k10',auto:true}; try{ localStorage.setItem(OIL_KEY,JSON.stringify(oilCfg)); }catch(e){}
-      S.oil=v; D.oil=v; applyCard4();
-      log('Température d\'huile Audi trouvée (adresse '+did+') : '+Math.round(v)+' °C.'); return;
+  for(const ext of [false,true]){
+    if(ext && !(await extSession())){ log('Session étendue refusée par le calculateur.'); break; }
+    for(const did of OIL_KNOWN){
+      const b=await readDid(did,500); if(!b) continue;
+      const v=TFORM.k10.f(b);
+      if(v>-30 && v<160){
+        oilCfg={did,f:'k10',auto:true,ext}; try{ localStorage.setItem(OIL_KEY,JSON.stringify(oilCfg)); }catch(e){}
+        S.oil=v; D.oil=v; applyCard4();
+        log('Température d\'huile Audi trouvée (adresse '+did+(ext?', session étendue':'')+') : '+Math.round(v)+' °C.'); return;
+      }
     }
   }
   log('Température d\'huile : adresses connues sans réponse. Essayez la recherche (Réglages).');
@@ -475,38 +483,57 @@ async function obdLoop(){
 const OIL_GUESS=['202F','11BD','1047','2003','11F5','203A','1040','10AE','15D3','F40C'];
 function* didRanges(){ for(const [a,z] of [[0x1000,0x10FF],[0x1100,0x11FF],[0x2000,0x20FF],[0x1500,0x15FF],[0x2900,0x29FF]])
   for(let d=a; d<=z; d++) yield d.toString(16).toUpperCase().padStart(4,'0'); }
+let liveTimer=null;
+function stopLive(){ if(liveTimer){ clearTimeout(liveTimer); liveTimer=null; } }
 async function scanOil(){
   const out=document.getElementById('oilResults');
   if(mode!=='obd'){ alert('Connectez d\'abord l\'adaptateur OBD (bouton Bluetooth), moteur chaud et au ralenti.'); return; }
   if(scanning) return;
+  stopLive();
+  const ref=parseFloat(document.getElementById('oilRef').value);   // température lue sur la jauge de l'Audi (facultatif)
   scanning=true; out.innerHTML=''; await sleep(300);
   const water=S.water, found=[];
-  const lo=Math.max(20,water-25), hi=Math.min(150,water+35);
+  const [lo,hi] = !isNaN(ref) ? [ref-12, ref+12] : [Math.max(30,water-25), Math.min(150,water+35)];
+  let ext=false;
   try{
     await cmd('ATSH7E0',1000); await cmd('ATST19',1000);   // calculateur moteur, réponse attendue 100 ms max
+    ext=await extSession();
+    log(ext?'Session de diagnostic étendue ouverte.':'Session étendue refusée : recherche en session normale.');
     const list=[...OIL_GUESS, ...[...didRanges()].filter(d=>!OIL_GUESS.includes(d))];
     let n=0;
     for(const did of list){
       if(mode!=='obd') break;
+      if(ext && performance.now()-lastExt>2000) await extSession();
       if(++n%25===0) out.textContent=`Recherche… ${n}/${list.length} (laissez le moteur tourner)`;
       const b=await readDid(did,300); if(!b) continue;
       for(const k in TFORM){ const v=TFORM[k].f(b);
-        if(v>=lo && v<=hi && !(k==='c1' && v===Math.round(water))) found.push({did,f:k,v}); }
+        if(v>=lo && v<=hi) found.push({did,f:k,v,d:Math.abs(v-(isNaN(ref)?water:ref))}); }
     }
   }catch(e){ log('Recherche interrompue : '+errTxt(e)); }
   try{ await cmd('ATST32',1000); }catch(e){}
   scanning=false;
+  found.sort((a,b)=>a.d-b.d);
+  const top=found.slice(0,12);
   log('Recherche terminée : '+found.length+' valeur(s) possible(s).');
-  if(!found.length){ out.textContent='Aucune valeur plausible trouvée (moteur bien chaud ? eau à '+Math.round(water)+' °C).'; return; }
-  out.innerHTML='<p>Comparez avec la température d\'huile affichée par l\'Audi (ordinateur de bord / MMI) et touchez la bonne ligne :</p>';
-  found.forEach(x=>{ const b=document.createElement('button');
-    b.textContent=`${x.did} → ${Math.round(x.v)} °C  (${TFORM[x.f].nom})`;
-    b.onclick=()=>{ oilCfg={did:x.did,f:x.f}; try{ localStorage.setItem(OIL_KEY,JSON.stringify(oilCfg)); }catch(e){}
+  if(!top.length){ out.textContent='Aucune valeur proche trouvée. Moteur bien chaud ? Essayez une autre valeur de référence.'; return; }
+  out.innerHTML='<p>Valeurs en direct (mises à jour toutes les 2 s). Gardez celle qui <b>suit la jauge d\'huile de l\'Audi</b> quand le moteur chauffe, puis touchez-la :</p>';
+  const btns=top.map(x=>{ const b=document.createElement('button');
+    const show=()=>{ b.textContent=`${x.did} → ${Math.round(x.v)} °C  (${TFORM[x.f].nom})`; }; show(); x.show=show;
+    b.onclick=()=>{ stopLive(); oilCfg={did:x.did,f:x.f,ext}; try{ localStorage.setItem(OIL_KEY,JSON.stringify(oilCfg)); }catch(e){}
       applyCard4(); S.oil=x.v; D.oil=x.v; log('Température d\'huile : adresse '+x.did+' enregistrée.');
       out.innerHTML='<p>✓ Enregistré. La 4e case affiche maintenant la température d\'huile.</p>'; };
-    out.appendChild(b); });
+    out.appendChild(b); return b; });
+  // Suivi en direct : relit les candidates pendant que vous regardez la jauge de l'Audi.
+  const tick=async()=>{
+    if(mode!=='obd' || !document.getElementById('p-set').classList.contains('active') || !btns[0].isConnected){ liveTimer=null; return; }
+    await exclusiveQuiet(async()=>{ await cmd('ATSH7E0',1000); if(ext) await extSession();
+      for(const x of top){ const b=await readDid(x.did,300); if(b){ x.v=TFORM[x.f].f(b); x.show(); } } });
+    liveTimer=setTimeout(tick,2000);
+  };
+  liveTimer=setTimeout(tick,2000);
 }
-function resetOil(){ oilCfg=null; try{ localStorage.removeItem(OIL_KEY); }catch(e){} S.oil=NaN; applyCard4();
+async function exclusiveQuiet(fn){ while(scanning) await sleep(50); scanning=true; try{ await fn(); }catch(e){} finally{ scanning=false; } }
+function resetOil(){ stopLive(); oilCfg=null; try{ localStorage.removeItem(OIL_KEY); }catch(e){} S.oil=NaN; applyCard4();
   document.getElementById('oilResults').textContent='Retour à la charge moteur.'; }
 // Dans l'app iOS, la connexion OBD (ELM327 Bluetooth LE) est faite en natif.
 // App iPhone (WKWebView) ou app Android (WebView) : la connexion OBD est faite en natif.
