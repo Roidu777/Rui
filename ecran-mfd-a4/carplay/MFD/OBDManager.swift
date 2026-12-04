@@ -359,10 +359,14 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func send(_ cmd: String, _ timeout: Double = 1.5, retry: Bool = true, _ done: @escaping (String) -> Void) {
         let my = gen
         let data = Data((cmd + "\r").utf8)
+        let write: () -> Void
         if let t = tcp {
-            t.send(content: data, completion: .contentProcessed { _ in })
+            write = { t.send(content: data, completion: .contentProcessed { _ in }) }
         } else if let p = peripheral, let w = writeChar {
-            p.writeValue(data, for: w, type: w.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse)
+            let type: CBCharacteristicWriteType = w.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
+            write = { p.writeValue(data, for: w, type: type) }
+        } else if let tw = testWrite {
+            write = { tw(cmd + "\r") }
         } else { return }
         buffer = ""
         late = false
@@ -372,6 +376,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             done(r)
         }
         arm(timeout)
+        write()
     }
 
     private func arm(_ t: Double) {
@@ -404,6 +409,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     /// Liaison ouverte mais adaptateur muet : on la referme pour la rouvrir.
     private func deadLink() {
+        if testWrite != nil { newGen(); setState(.lost); return }
         if tcp != nil { lostWifi(); return }
         guard let p = peripheral else { return }
         newGen()
@@ -767,13 +773,13 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     private func scheduleWait() {
         let my = gen
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4 * timeScale) {
             if my == self.gen && self.state == .wait { self.waitTick() }
         }
     }
 
     private func waitTick() {
-        let el = Date().timeIntervalSince(waitStart)
+        let el = Date().timeIntervalSince(waitStart) / timeScale
         if el < 60 { waitTry(); return }
         readVolt {
             var go = false
@@ -781,7 +787,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                 if v >= 13.2 || (self.waitVmin.map { v - $0 >= 0.5 } ?? false) { go = true }
                 self.waitVmin = min(self.waitVmin ?? v, v)
             }
-            if !go && el < 15 * 60 && Date().timeIntervalSince(self.waitLastTry) >= 60 { go = true }
+            if !go && el < 15 * 60 && Date().timeIntervalSince(self.waitLastTry) >= 60 * self.timeScale { go = true }
             if go { self.waitTry() } else { self.scheduleWait() }
         }
     }
@@ -815,6 +821,21 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func log(_ m: String) {
         if let onLog { onLog(m) } else { pendingLogs.append(m); if pendingLogs.count > 50 { pendingLogs.removeFirst() } }
     }
+
+    // MARK: - Banc d'essai (tests/ios : simulateur d'adaptateur, sur macOS)
+
+    /// Liaison simulée : reçoit les commandes envoyées ; les réponses reviennent par testReceive().
+    private var testWrite: ((String) -> Void)?
+    /// Accélère l'attente du contact (tests).
+    var timeScale = 1.0
+
+    init(testWrite: @escaping (String) -> Void) {
+        super.init()                      // sans Bluetooth
+        self.testWrite = testWrite
+    }
+
+    func testStart() { userStop = false; startSession() }
+    func testReceive(_ s: String) { received(s) }
 
     // MARK: - Décodage des réponses
 

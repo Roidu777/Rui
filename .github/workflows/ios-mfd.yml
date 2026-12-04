@@ -10,6 +10,10 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      - name: Tester le protocole OBD de l'app (adaptateur simulé)
+        run: |
+          swiftc -o mfd-tests ecran-mfd-a4/carplay/MFD/OBDManager.swift ecran-mfd-a4/tests/ios/main.swift
+          ./mfd-tests
       - name: Installer XcodeGen
         run: brew install xcodegen
       - name: Compiler l'app (non signée)

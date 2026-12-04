@@ -167,7 +167,7 @@ object OBD {
         log("Réinitialisation de la liaison…")
         close(); isUp = false
         connecting()
-        reopen()
+        reopen(true)
     }
 
     /** Envoi d'une commande de la page vers l'adaptateur. */
@@ -200,14 +200,15 @@ object OBD {
         if (wasUp || retries == 0) onLink?.invoke(false, "Adaptateur perdu : reconnexion automatique dès qu'il revient…")
         retries++
         val my = session
-        main.postDelayed({ if (my == session && !userStop && !isUp) reopen() }, if (retries < 5) 3000L else 10000L)
+        main.postDelayed({ if (my == session && !userStop && !isUp) reopen(retries <= 1) }, if (retries < 5) 3000L else 10000L)
     }
 
-    private fun reopen() {
+    /** direct = false : Android attend tout seul que l'adaptateur Bluetooth LE réapparaisse (contact remis). */
+    private fun reopen(direct: Boolean) {
         when (prefs.getString("type", null)) {
             "wifi" -> openWifi("192.168.0.10", 35000)
             "classic" -> device?.let { connectClassic(it) }
-            "ble" -> device?.let { connectBle(it, true) }   // auto = true : Android attend qu'il réapparaisse
+            "ble" -> device?.let { connectBle(it, !direct) }
         }
     }
 
@@ -255,8 +256,12 @@ object OBD {
         io.execute {
             try {
                 adapter?.cancelDiscovery()
-                val s: BluetoothSocket = d.createRfcommSocketToServiceRecord(SPP)
-                s.connect()
+                val s: BluetoothSocket = try {
+                    val first = d.createRfcommSocketToServiceRecord(SPP)
+                    try { first.connect(); first } catch (e: Exception) { try { first.close() } catch (_: Exception) {}; throw e }
+                } catch (e: Exception) {
+                    d.createInsecureRfcommSocketToServiceRecord(SPP).also { it.connect() }   // beaucoup d'ELM327 bon marché
+                }
                 startStream(my, s.inputStream, s.outputStream) { try { s.close() } catch (_: Exception) {} }
             } catch (e: Exception) {
                 main.post { if (my == session) { if (retries == 0) log("Échec Bluetooth classique : ${e.message}"); lost() } }
