@@ -3,6 +3,7 @@ package fr.perso.mfd
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -21,12 +22,17 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
 
-/** Affiche index.html en plein écran et lui transmet les données OBD 10 fois par seconde. */
+/**
+ * Affiche index.html en plein écran. La page dialogue elle-même avec l'adaptateur ELM327 (comme la version web) :
+ * l'app lui fournit seulement la liaison (Bluetooth LE, Bluetooth classique ou Wi-Fi) via l'objet « MFDAndroid ».
+ *
+ * Page → app : MFDAndroid.postMessage("ready" | "connect" | "connectWifi" | "disconnect" | "reconnect" | "tx:<commande>")
+ * App → page : MFD.connecting(), MFD.linkUp(nom), MFD.linkDown(raison), MFD.rx(octets reçus), MFD.log(message)
+ */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private val main = Handler(Looper.getMainLooper())
-    private var loaded = false
-    private var wasLive = false
+    private var ready = false              // la page a fini de démarrer (window.MFD existe)
     private var afterPermission: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,19 +42,22 @@ class MainActivity : Activity() {
         web = WebView(this)
         web.setBackgroundColor(Color.BLACK)
         web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
+        web.settings.domStorageEnabled = true      // réglages, records, seuils d'alerte…
         web.settings.allowFileAccess = true
+        web.settings.mediaPlaybackRequiresUserGesture = false   // bip des alertes
         web.addJavascriptInterface(Bridge(), "MFDAndroid")
         web.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView, url: String) { loaded = true }
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { ready = false }
         }
         setContentView(web)
         web.loadUrl("file:///android_asset/index.html")
 
         OBD.init(this)
+        OBD.onData = { s -> js("MFD.rx(${JSONObject.quote(s)})") }
+        OBD.onLink = { up, info -> js(if (up) "MFD.linkUp(${JSONObject.quote(info)})" else "MFD.linkDown(${JSONObject.quote(info)})") }
+        OBD.onConnecting = { js("MFD.connecting()") }
         OBD.onLog = { m -> js("MFD.log(${JSONObject.quote(m)})") }
         OBD.onDevices = { list -> chooseDevice(list) }
-        main.post(pusher)
 
         // Au lancement : demande les autorisations Bluetooth puis se reconnecte au dernier adaptateur.
         withPermissions { OBD.autoConnect() }
@@ -60,41 +69,41 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        main.removeCallbacks(pusher)
+        OBD.onData = null; OBD.onLink = null; OBD.onConnecting = null; OBD.onLog = null; OBD.onDevices = null
+        if (isFinishing) OBD.disconnect(false)   // app fermée : libère l'adaptateur (il reste mémorisé)
+        web.destroy()
         super.onDestroy()
     }
 
     @Deprecated("Bouton retour : on reste sur le tableau de bord")
     override fun onBackPressed() { moveTaskToBack(true) }
 
-    private val pusher = object : Runnable {
-        override fun run() {
-            if (OBD.isLive && OBD.values.isNotEmpty()) js("MFD.set(${JSONObject(OBD.values as Map<*, *>)})")
-            if (wasLive && !OBD.isLive) js("MFD.source(false)")
-            wasLive = OBD.isLive
-            main.postDelayed(this, 100)
-        }
-    }
-
     private fun js(code: String) {
-        if (loaded) web.evaluateJavascript(code, null)
+        if (ready) web.evaluateJavascript(code, null)
     }
 
-    /** Commandes envoyées par la page (onglet Réglages). */
+    /** Messages envoyés par la page. */
     inner class Bridge {
         @JavascriptInterface
         fun postMessage(m: String) {
             main.post {
-                when (m) {
-                    "connect" -> withPermissions { OBD.startScan() }
-                    "connectWifi" -> OBD.connectWifi()
-                    "disconnect" -> OBD.disconnect(true)
+                when {
+                    m.startsWith("tx:") -> OBD.write(m.substring(3))
+                    m == "ready" -> {           // page (re)chargée : on lui redonne l'état de la liaison
+                        ready = true
+                        if (OBD.isUp) js("MFD.linkUp(${JSONObject.quote(OBD.name)})")
+                        else if (OBD.isConnecting) js("MFD.connecting()")
+                    }
+                    m == "connect" -> withPermissions { OBD.startScan() }
+                    m == "connectWifi" -> OBD.connectWifi()
+                    m == "disconnect" -> OBD.disconnect(true)
+                    m == "reconnect" -> OBD.reconnect()
                 }
             }
         }
     }
 
-    private fun chooseDevice(list: List<android.bluetooth.BluetoothDevice>) {
+    private fun chooseDevice(list: List<BluetoothDevice>) {
         if (list.isEmpty() || isFinishing) return
         val names = list.map {
             @Suppress("MissingPermission")
@@ -125,7 +134,10 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(code, perms, results)
         val action = afterPermission; afterPermission = null
         if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) action?.invoke()
-        else js("MFD.log(${JSONObject.quote("Autorisation Bluetooth refusée : autorisez « Appareils à proximité » pour MFD dans les paramètres.")})")
+        else {
+            val m = "Autorisation Bluetooth refusée : autorisez « Appareils à proximité » pour MFD dans les paramètres Android."
+            main.postDelayed({ js("MFD.log(${JSONObject.quote(m)})") }, 500)
+        }
     }
 
     // ---------------------------------------------------------------- Plein écran

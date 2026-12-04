@@ -10,8 +10,8 @@ android {
         applicationId = "fr.perso.mfd"
         minSdk = 24          // Android 7 : couvre les boîtiers CarPlay Android
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
     buildTypes {
         release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") }
