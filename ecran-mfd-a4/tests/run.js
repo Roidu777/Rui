@@ -207,15 +207,28 @@ async function test(name, fn) {
     return p;
   });
 
-  await test('App iPhone : valeurs envoyées par l\'app, perte de liaison', async () => {
+  await test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaison', async () => {
     const p = await open({ transport: 'ios' });
-    await p.evaluate(() => window.MFD.set({ boost: 0.8, rpm: 3000, water: 95, iat: 30, thr: 50, load: 40, speed: 60, volt: 14.2 }));
+    await p.evaluate(() => window.MFD.state('connecting', null));
+    await waitStatus(p, /CONNEXION/, 2000);
+    assert(await card(p, 'water') === '--', 'eau pendant la connexion');
+    await p.evaluate(() => window.MFD.set({ boost: 0.8, rpm: 3000, water: 95, iat: 30, thr: 50, load: 40, speed: 60, volt: 14.2, oil: null, target: null }));
     await waitStatus(p, /OBD/, 2000);
     await p.waitForTimeout(1500);
     assert(await card(p, 'water') === '95', 'eau = ' + await card(p, 'water'));
-    await p.evaluate(() => window.MFD.source(false));
+    assert(await label4(p) === 'CHARGE MOTEUR', 'huile absente : charge affichée');
+    await p.evaluate(() => window.MFD.set({ boost: 0.8, rpm: 3000, water: null, iat: 30, thr: 50, load: 40, speed: 60, volt: 14.2 }));
+    await p.waitForTimeout(300);
+    assert(await card(p, 'water') === '--', 'valeur trop ancienne → « -- »');
+    await p.evaluate(() => window.MFD.state('wait', 12.31));
+    await waitStatus(p, /CONTACT/, 2000);
+    assert(await p.textContent('#volt') === '12.3V', 'tension contact coupé : ' + await p.textContent('#volt'));
+    assert(await card(p, 'thr') === '--', 'papillon contact coupé');
+    await p.evaluate(() => window.MFD.state('lost', null));
     await waitStatus(p, /PERDUE/, 2000);
     assert(await card(p, 'water') === '--', 'eau après perte');
+    await p.evaluate(() => window.MFD.state('idle', null));
+    await waitStatus(p, /DÉMO/, 2000);
     await page(p, 'p-diag'); await p.click('#bDtcRead');
     assert(p.dialogs.some(d => d.includes('page web')), 'message diagnostic iPhone');
     return p;

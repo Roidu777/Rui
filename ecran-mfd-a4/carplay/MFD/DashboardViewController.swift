@@ -3,12 +3,12 @@ import UIKit
 import WebKit
 
 /// Affiche index.html dans une WKWebView, sur le téléphone ou sur l'écran CarPlay de l'Audi,
-/// et lui transmet les données OBD 10 fois par seconde.
+/// et lui transmet les données OBD 10 fois par seconde (ou l'état de la liaison : connexion, contact coupé, perdue).
 final class DashboardViewController: UIViewController, WKNavigationDelegate, WKScriptMessageHandler {
     private let carPlay: Bool
     private var web: WKWebView!
     private var timer: Timer?
-    private var wasLive = false
+    private var lastState = ""
     private var loaded = false
 
     init(carPlay: Bool) {
@@ -57,7 +57,9 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
 
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
+        lastState = ""
         if carPlay { js("MFD.carplay()") }
+        push()
     }
 
     /// Commandes envoyées par la page (boutons de l'onglet Réglages).
@@ -77,13 +79,17 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
 
     private func push() {
         let obd = OBDManager.shared
-        if obd.isLive, !obd.values.isEmpty,
-           let d = try? JSONSerialization.data(withJSONObject: obd.values),
-           let s = String(data: d, encoding: .utf8) {
-            js("MFD.set(\(s))")
+        if obd.state == .live {
+            if let d = try? JSONSerialization.data(withJSONObject: obd.snapshot()), let s = String(data: d, encoding: .utf8) {
+                js("MFD.set(\(s))")
+            }
+            lastState = "live"
+            return
         }
-        if wasLive && !obd.isLive { js("MFD.source(false)") }
-        wasLive = obd.isLive
+        // Pas de données : la page affiche « -- » et l'état (CONNEXION…, CONTACT ? avec la tension, LIAISON PERDUE, démo).
+        let volt = obd.values["volt"].map { String(format: "%.2f", $0) } ?? "null"
+        let st = "MFD.state('\(obd.state.rawValue)',\(volt))"
+        if st != lastState { lastState = st; js(st) }
     }
 
     private func chooseDevice(_ list: [CBPeripheral]) {

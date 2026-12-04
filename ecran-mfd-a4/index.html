@@ -1378,10 +1378,18 @@ if(navigator.share){ $('bShare').hidden=false;
 // ================================================================ API pour les apps (iPhone / CarPlay, Android)
 const CAR_PAGES=['p-mon','p-graph','p-lap'];
 window.MFD={
-  // App iPhone : elle lit l'OBD elle-même et envoie les valeurs décodées 10 fois par seconde.
+  // App iPhone : elle lit l'OBD elle-même et envoie les valeurs décodées 10 fois par seconde (null = pas de valeur).
   set(v){ if(link!=='native'){ setLink('native'); resetPeaks(); }
-    if('oil' in v && !oilCfg){ oilCfg={did:'app',f:'k10'}; applyCard4(); }   // huile lue par l'app
-    Object.assign(S,v); if('speed' in v) perfSample(v.speed,performance.now()); },
+    if(fin(v.oil) && !oilCfg){ oilCfg={did:'app',f:'k10'}; applyCard4(); }   // huile lue par l'app
+    for(const k of KEYS) if(k in v) S[k]=(v[k]===null)?NaN:+v[k];
+    if(fin(v.speed)) perfSample(S.speed,performance.now()); },
+  // … et l'état de sa liaison quand elle n'a pas de valeurs : connecting / wait (contact coupé, avec la tension) / lost / idle (démo).
+  state(s,v){
+    if(s==='idle'){ if(link!=='demo') startDemo(); return; }
+    if(s!=='connecting' && s!=='wait' && s!=='lost') return;
+    if(link!==s) setLink(s);
+    if(s==='wait') S.volt=fin(v)?v:NaN;
+  },
   source(on){ if(!on && link==='native'){ setLink('lost'); log('L\'app ne reçoit plus de données OBD : reconnexion automatique…'); } },
   // App Android : elle ne fait que transporter les octets ; la page dialogue elle-même avec l'ELM327.
   connecting(){ if(link==='demo'||link==='lost') setLink('connecting'); },
