@@ -166,7 +166,7 @@ async function test(name, fn) {
     const r = await p.inputValue('#repText');
     for (const s of ['version 2.0', 'ELM327 v1.5', '1003 →', '22202F', 'Lecture groupée : oui', 'PID fournis'])
       assert(r.includes(s), 'rapport : « ' + s + ' » manquant');
-    assert((await p.textContent('#repMsg')).length > 5, 'message de copie');
+    await p.waitForFunction(() => document.getElementById('repMsg').textContent.length > 5, null, { timeout: 5000 });   // copie asynchrone
     return p;
   });
 

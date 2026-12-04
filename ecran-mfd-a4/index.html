@@ -1368,7 +1368,7 @@ $('bReport').onclick=async()=>{
   const txt=report(), ta=$('repText'), msg=$('repMsg');
   ta.value=txt; ta.hidden=false;
   let ok=false;
-  try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){}
+  try{ await Promise.race([navigator.clipboard.writeText(txt), sleep(1500).then(()=>{ throw new Error('délai'); })]); ok=true; }catch(e){}   // certains navigateurs ne rendent jamais la main
   if(!ok){ try{ ta.focus(); ta.select(); ok=document.execCommand('copy'); }catch(e){} }
   msg.textContent=ok?'✓ Rapport copié : collez-le dans la conversation.':'Copie automatique impossible : sélectionnez le texte ci-dessous et copiez-le.';
 };
