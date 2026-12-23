@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: [nav, navlarge, large, app]
-        mac: [macos-15]
+        essai: [large, petit]
+        mac: [macos-15, macos-26]
     name: ${{ matrix.essai }}-${{ matrix.mac }}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
@@ -22,10 +22,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
-        if: matrix.essai == 'app' || matrix.essai == 'large'
       - name: Essai
         timeout-minutes: 22
-        run: bash labo/labo2.sh ${{ matrix.essai }}
+        run: bash labo/labo3.sh ${{ matrix.essai }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

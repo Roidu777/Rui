@@ -17,7 +17,7 @@ RT=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.i
 case $RT in *26-2) Y=280 ;; *) Y=266 ;; esac              # hauteur des boutons « suivant » et « lecture » : elle dépend d'iOS
 U=$(xcrun simctl create MFD com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RT"); echo "$U" > /tmp/udid; heure "$RT"
 xcrun simctl boot "$U"; swiftc -o clic labo/clic.swift; swiftc -o ou labo/ou.swift
-if [ ${E#nav} != $E ]; then
+if [[ $E == nav* ]]; then
   mkdir -p Nav.app /tmp/web; xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator -o Nav.app/Nav labo/navigateur.swift
   cat > Nav.app/Info.plist <<'P'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -41,7 +41,7 @@ open -a Simulator --args -CurrentDeviceUDID "$U"; sleep 12
 borne 40 osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to tell process "Simulator" to get name of every menu item of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
 borne 40 osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to tell process "Simulator" to click (first menu item of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1 whose name starts with "CarPlay")'
 sleep 5
-if [ ${E%large} != $E ]; then
+if [[ $E == *large ]]; then
   mac 1
   borne 40 osascript <<'A'
 tell application "Simulator" to activate
