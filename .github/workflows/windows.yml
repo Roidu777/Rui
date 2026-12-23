@@ -1,0 +1,25 @@
+# Le fichier Installer-MFD.bat (préparation d'un PC pour mettre l'app sur l'iPhone), essayé dans un vrai Windows.
+name: Installateur Windows
+on:
+  push:
+    paths: ['ecran-mfd-a4/windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+concurrency: { group: windows, cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { shell: powershell, working-directory: ecran-mfd-a4/windows } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Double-clic
+        run: |
+          New-Item -ItemType Directory -Force "$env:USERPROFILE\Downloads" | Out-Null; Set-Content "$env:USERPROFILE\Downloads\MFD-2.4.ipa" 'essai'
+          $env:MFD_ESSAI='1'; & cmd /c Installer-MFD.bat; "code de fin : $LASTEXITCODE"; if($LASTEXITCODE){ exit 1 }
+      - name: Ce qui est installé
+        if: always()
+        run: .\essai.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows, path: ecran-mfd-a4/windows/captures, retention-days: 5 }
