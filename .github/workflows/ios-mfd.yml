@@ -22,6 +22,9 @@ jobs:
       - name: Compiler l'app (non signée)
         working-directory: ecran-mfd-a4/carplay
         run: |
+          # Ce fichier s'installe sans l'accord d'Apple : l'affichage en plein écran y est retiré, sinon iOS peut prendre MFD pour
+          # une app CarPlay et ne pas ouvrir « À l'écoute ». Il reste dans le projet, pour une construction avec Xcode.
+          /usr/libexec/PlistBuddy -c "Delete :UIApplicationSceneManifest:UISceneConfigurations:CPTemplateApplicationSceneSessionRoleApplication" Support/Info.plist
           xcodegen
           xcodebuild -project MFD.xcodeproj -target MFD -configuration Release -sdk iphoneos \
             SYMROOT="$PWD/build" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build

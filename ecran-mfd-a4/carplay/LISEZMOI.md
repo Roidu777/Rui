@@ -11,6 +11,9 @@ affiche CarPlay. Trois façons d'y mettre MFD, de la plus simple à la plus comp
 
 Pour un affichage en plein écran sans Apple, un boîtier Android reste la solution : [`../android/`](../android/LISEZMOI.md).
 
+**Pas de CarPlay dans le menu de l'Audi ?** C'est une option d'Audi, « Audi smartphone interface ». Dans certains pays, Audi la
+vend aussi après coup pour les A4 à partir de 2020 : regardez dans **ACHATS** ou dans l'app **myAudi**.
+
 ## 1. « À l'écoute », sans rien installer
 
 CarPlay montre le titre et la pochette du son joué par l'iPhone, même s'il vient d'une page web. MFD joue donc un son muet et
