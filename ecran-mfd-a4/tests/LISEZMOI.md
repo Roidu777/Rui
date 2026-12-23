@@ -40,7 +40,13 @@ Les tests tournent aussi tout seuls sur GitHub à chaque modification de la page
 - Moteur web ancien (boîtier Android jamais mis à jour) : même affichage que sur un appareil récent, sinon message clair.
 - Alerte de température (bandeau, voix), moteur froid en bleu, thème, témoin de rapport, glissement entre pages.
 - Chronos 0-100 et 80-120 km/h.
-- App Android (la page dialogue avec l'adaptateur à travers l'app) et app iPhone (valeurs et état envoyés par l'app).
+- App Android (la page dialogue avec l'adaptateur à travers l'app, recherche visible, message si rien n'est trouvé) et app
+  iPhone (valeurs et état envoyés par l'app).
+
+`android/essai.js` installe l'app dans un **vrai Android** (émulateurs Android 7, 10 et 14 lancés par
+`.github/workflows/android-mfd.yml`) et la relie à ce même simulateur, comme à un adaptateur Wi-Fi : premier lancement,
+connexion, test complet, partage, retour arrière, coupure et reprise, page arrêtée par Android, ouverture au démarrage,
+mise à jour vers la version livrée. Le Bluetooth, lui, ne peut pas être essayé dans un émulateur.
 
 `ios/main.swift` fait la même chose pour le code de l'app iPhone (`carplay/MFD/OBDManager.swift`) : 55 vérifications,
 lancées sur un Mac par `.github/workflows/ios-mfd.yml` avant la compilation de l'app.

@@ -1346,7 +1346,7 @@ $('themes').onclick=e=>{ const b=e.target.closest('button'); if(b) applyTheme(b.
 $('shiftRpm').value=SHIFT||'';
 $('shiftRpm').onchange=e=>{ const v=parseInt(e.target.value,10); SHIFT=v>=1000&&v<=9000?v:0; e.target.value=SHIFT||''; store.set('mfd.shift',SHIFT); };
 $('bPeakReset').onclick=()=>{ resetPeaks(); log('Maximums remis à zéro.'); };
-$('bFull').hidden=!document.documentElement.requestFullscreen;   // absent sur iPhone : le plein écran est dans le menu de Bluefy
+$('bFull').hidden=NATIVE||!document.documentElement.requestFullscreen;   // apps : déjà en plein écran ; iPhone : dans le menu de Bluefy
 $('bFull').onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{}); };
 $('bOilScan').onclick=scanOil;
 $('bOilReset').onclick=resetOil;

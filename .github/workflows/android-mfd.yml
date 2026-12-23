@@ -52,12 +52,18 @@ jobs:
           sudo ip addr add 192.168.0.10/32 dev lo            # adresse de l'adaptateur Wi-Fi, servie par le simulateur
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"      # même dossier pour les deux outils
           IMAGE="system-images;android-${{ matrix.api }};default;x86_64"
           (yes || true) | sdkmanager --install platform-tools emulator "$IMAGE" > /dev/null
           echo no | avdmanager create avd --force -n essai -k "$IMAGE" -d '${{ matrix.ecran }}'
           nohup emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -gpu swiftshader_indirect > emulateur.log 2>&1 &
-          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulateur.log; exit 1; }
-          sleep 8
+          EMU=$!
+          for i in $(seq 1 210); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
+            if [ "$i" = 210 ] || ! kill -0 $EMU 2>/dev/null; then tail -60 emulateur.log; exit 1; fi
+            sleep 2
+          done
+          echo "Android démarré"; sleep 8
       - name: Essayer l'app
         run: node ecran-mfd-a4/tests/android/essai.js apk/app-debug.apk apk/app-release.apk captures
       - uses: actions/upload-artifact@v4

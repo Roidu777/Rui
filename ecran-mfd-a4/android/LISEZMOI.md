@@ -26,6 +26,8 @@ Mise à jour : installez la nouvelle version par-dessus l'ancienne, les réglage
 - Fermez toute autre app OBD (sur le boîtier **et** sur votre téléphone, sinon le téléphone garde l'adaptateur).
 - MFD → **RÉGLAGES** → **CONNEXION BLUETOOTH (ELM327)** → choisissez l'adaptateur (« OBD BLE », « OBDII »…).
   Raccourci : le grand bouton **CONNECTER L'ADAPTATEUR OBD** de la première page.
+- La recherche dure 5 secondes au plus. Si rien n'est trouvé, un message dit quoi vérifier (contact, autre app OBD ouverte,
+  Bluetooth éteint, autorisation refusée…) et propose de réessayer.
 - Ensuite, **à chaque démarrage, l'app se reconnecte toute seule**, même si l'adaptateur s'éteint et se rallume, ou si le
   Bluetooth du boîtier ne s'allume qu'après l'app.
   Contact coupé, l'indicateur affiche **CONTACT ?** puis la lecture reprend seule dès que le contact est mis.
@@ -43,8 +45,9 @@ d'Android (si une voix française est installée).
 
 ## Démarrage automatique avec la voiture
 
-- L'app essaie de se lancer toute seule au démarrage du boîtier.
-- Sur Android 10 et plus, il faut l'autoriser : Paramètres → Applis → MFD → **Afficher par-dessus les autres applis** → Autoriser.
+- Dans MFD : **RÉGLAGES → S'OUVRIR AU DÉMARRAGE**. Le bouton indique **OUI** ou **NON**.
+- S'il indique **NON** (Android 10 et plus) : touchez-le, choisissez **MFD** dans la liste, puis autorisez l'affichage
+  par-dessus les autres applis.
 - Beaucoup de boîtiers ont aussi leur propre réglage « Lancement automatique » / « Auto start app » : choisissez MFD.
 
 ## Bon à savoir
