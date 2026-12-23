@@ -33,8 +33,8 @@ ouverture : rechargez-la une fois ou deux.
 1. Reliez l'iPhone à l'Audi en CarPlay, ouvrez la page dans Bluefy et connectez l'adaptateur.
 2. **RÉGLAGES → AFFICHER SUR L'ÉCRAN DE LA VOITURE**, puis sur l'Audi, dans CarPlay, ouvrez **« À l'écoute »**.
 
-L'image du MFD et les valeurs y sont mises à jour une fois par seconde ; suivant et précédent changent de vue. La musique de
-l'iPhone s'arrête pendant ce temps, et la page doit rester ouverte. Détails et app iPhone : [`carplay/`](carplay/LISEZMOI.md).
+L'image du MFD et les valeurs y sont mises à jour une fois par seconde ; suivant et précédent changent de vue. La musique et
+la radio s'arrêtent pendant ce temps, et la page doit rester ouverte. Détails et app iPhone : [`carplay/`](carplay/LISEZMOI.md).
 
 ## L'indicateur en haut de l'écran
 

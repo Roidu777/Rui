@@ -25,7 +25,8 @@ met ses valeurs à la place du titre et de la pochette.
 4. Sur l'écran de l'Audi, ouvrez **« À l'écoute »** dans CarPlay.
 
 - **Suivant / précédent** (écran ou volant) changent de vue : boost, températures, tout.
-- La musique de l'iPhone s'arrête pendant ce temps : un seul son peut occuper « À l'écoute ».
+- **Écran vide, ou encore la musique d'avant ?** Quittez « À l'écoute » et rouvrez-le : il faut l'ouvrir après avoir lancé MFD.
+- La musique et la radio s'arrêtent pendant ce temps : pour la voiture, MFD est le son en cours.
 - Gardez la page ouverte. Si vous quittez Bluefy, l'écran de la voiture affiche **EN PAUSE** au lieu d'anciennes valeurs.
 - Une alerte de température s'affiche en rouge, dans l'image et dans le titre.
 - La fois suivante, l'affichage reprend dès que vous connectez l'adaptateur.
@@ -36,9 +37,9 @@ Elle lit l'adaptateur elle-même et continue iPhone verrouillé ou dans une autr
 
 - **« À l'écoute »**, avec le même bouton dans RÉGLAGES ;
 - une **carte en direct** (huile, eau, boost) sur l'écran verrouillé et, à partir d'iOS 26, sur le **tableau de bord CarPlay**.
-  Elle apparaît toute seule quand les données arrivent et que l'app est ouverte. La musique continue. iOS ne la redessine que
-  toutes les quelques secondes : parfait pour les températures, pas pour suivre le boost. La première fois, l'iPhone demande
-  sur l'écran verrouillé s'il doit l'accepter : **Autoriser**.
+  Elle apparaît toute seule quand les données arrivent et que l'app est ouverte. La musique et la radio continuent. iOS ne
+  la redessine que toutes les quelques secondes : parfait pour les températures, pas pour suivre le boost. La première fois,
+  l'iPhone demande sur l'écran verrouillé s'il doit l'accepter : **Autoriser**.
 
 ### L'installer depuis un PC ou un Mac
 
@@ -87,4 +88,15 @@ Fermez les autres apps OBD avant de vous connecter : l'adaptateur n'accepte qu'u
 
 ## Ce qui a été essayé
 
-Sur un iPhone et un écran CarPlay **simulés** par Xcode, avec un faux adaptateur OBD. Pas encore dans une vraie Audi.
+Sur un iPhone et un écran CarPlay **simulés** par Xcode (iOS 26.2 et 26.5, écran de 800 × 480), avec un faux adaptateur OBD.
+**Pas encore dans une vraie Audi.**
+
+| | Résultat |
+|---|---|
+| Page seule, dans Safari | Titre, valeurs et image transmis à l'iPhone chaque seconde ; valeurs lues dans « À l'écoute » |
+| App, sans l'accord d'Apple | Valeurs en direct dans « À l'écoute », iPhone verrouillé compris ; pause et reprise depuis la voiture |
+| App fermée | L'écran de la voiture se vide ; le bouton lecture de la voiture relance l'app |
+| Carte en direct | Affichée sur l'écran verrouillé ; tableau de bord CarPlay pas vérifié : il ne s'ouvre pas dans le simulateur |
+
+- **L'image** n'apparaît pas toujours : sur un petit écran, iOS n'en garde qu'un fond coloré et affiche les valeurs en texte. Sur
+  un écran large, elle dépend du réglage de la pochette dans CarPlay : **Réglages → Affichage**.
