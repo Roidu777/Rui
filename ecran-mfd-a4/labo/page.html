@@ -323,7 +323,7 @@
     <p>Affiche les valeurs sur l'écran de l'Audi, dans « À l'écoute » de CarPlay. Rien à installer.</p>
     <button id="bCar">AFFICHER SUR L'ÉCRAN DE LA VOITURE</button>
     <button id="bCarView" hidden></button>
-    <canvas id="carPic" width="600" height="600" hidden></canvas>
+    <canvas id="carPic" width="512" height="512" hidden></canvas>
     <p id="carMsg"></p>
   </div>
   <div class="card">
@@ -1477,7 +1477,7 @@ setInterval(checkAlerts,500);
 // ni app à installer, ni autorisation d'Apple. En contrepartie, l'iPhone ne joue plus de musique pendant ce temps.
 const CAR_KEY='mfd.voiture', CAR_VIEWS=['BOOST','TEMPÉRATURES','TOUT'], MONO='Menlo,Consolas,"DejaVu Sans Mono",monospace';
 const car={on:false, view:store.get('mfd.voitureVue',0)%3, snd:null, last:''};
-const pic=$('carPic'), px=pic.getContext('2d'), arc=segs.map(g=>new Path2D(g.getAttribute('d')));
+const pic=$('carPic'), px=pic.getContext('2d'), PX=pic.width/300, arc=segs.map(g=>new Path2D(g.getAttribute('d')));
 function carText(t,x,y,size,color,align='center'){ px.font='bold '+size+'px '+MONO; px.textAlign=align; px.fillStyle=color; px.fillText(t,x,y); }
 const LVLC=l=>l===2?C.crit:l===1?C.warn:l===-1?C.cold:C.g;
 const CAR_NOM={oil:'HUILE',load:'CHARGE',water:'EAU',iat:'ADM.'}, CAR_U={oil:'°',load:'%',water:'°',iat:'°'};
@@ -1486,9 +1486,9 @@ function carBar(k,x,y,w,h){
   for(let i=0;i<16;i++){ px.fillStyle=i<n?c:C.off; px.fillRect(x+i*w/16,y,w/16-2,h); }
 }
 const carVal=k=>fin(S[k])?Math.round(S[k])+CAR_U[k]:'--';
-// L'image : un carré de 300 unités (600 points), à lire de loin.
+// L'image : un carré de 300 unités (512 points, la taille qui marche le mieux sur iPhone), à lire de loin.
 function carDraw(){
-  px.setTransform(2,0,0,2,0,0); px.fillStyle=C.bg; px.fillRect(0,0,300,300);
+  px.setTransform(PX,0,0,PX,0,0); px.fillStyle=C.bg; px.fillRect(0,0,300,300);
   const b=S.boost, bt=fin(b)?b.toFixed(2):'-.--';
   if(car.view===0){
     px.save(); px.translate(0,-10); const n=segsOn(b); arc.forEach((g,i)=>{ px.fillStyle=segColor(i,n); px.fill(g); }); px.restore();
@@ -1521,7 +1521,7 @@ function carTick(){ if(car.on){ carDraw(); if(!IOS_APP) carShow(carLines()); } }
 function carShow(l){
   const src=pic.toDataURL('image/png'), key=l.join('|')+src;
   if(key===car.last) return; car.last=key;
-  try{ navigator.mediaSession.metadata=new MediaMetadata({title:l[0], artist:l[1], album:l[2], artwork:[{src, sizes:'600x600', type:'image/png'}]}); }catch(e){}
+  try{ navigator.mediaSession.metadata=new MediaMetadata({title:l[0], artist:l[1], album:l[2], artwork:[{src, sizes:'512x512', type:'image/png'}]}); }catch(e){}
 }
 setInterval(carTick,1000);
 // iOS peut arrêter la page dès que le navigateur n'est plus à l'écran : les dernières valeurs resteraient figées dans la voiture.
@@ -1534,7 +1534,7 @@ document.addEventListener('visibilitychange',()=>{
       ask('L\'écran de la voiture est en pause.','REPRENDRE','PLUS TARD').then(ok=>{ if(ok) car.snd.play().catch(()=>{}); }); },700);
     return;
   }
-  car.last=''; px.setTransform(2,0,0,2,0,0); px.fillStyle=C.bg; px.fillRect(0,0,300,300);
+  car.last=''; px.setTransform(PX,0,0,PX,0,0); px.fillStyle=C.bg; px.fillRect(0,0,300,300);
   carText('EN PAUSE',150,140,44,C.warn); carText('rouvrez MFD',150,180,24,C.mid); carText('sur l\'iPhone',150,210,24,C.mid);
   carShow(['EN PAUSE','Rouvrez MFD sur l\'iPhone','MFD A4']);
 });
