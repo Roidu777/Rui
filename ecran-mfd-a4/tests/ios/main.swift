@@ -1,6 +1,6 @@
 // Banc d'essai du protocole OBD de l'app iPhone (carplay/MFD/OBDManager.swift), sans iPhone ni voiture.
 // Un adaptateur ELM327 branché sur une Audi (calculateur Simos 18) est simulé ici, comme tests/simulateur.js pour la page.
-// Sur un Mac :  swiftc -o mfd-tests carplay/MFD/OBDManager.swift tests/ios/main.swift && ./mfd-tests
+// Sur un Mac :  swiftc -o mfd-tests carplay/MFD/{OBDManager,Mesures}.swift carplay/Commun/Valeurs.swift tests/ios/main.swift && ./mfd-tests
 import Foundation
 
 final class Sim {
@@ -289,6 +289,23 @@ scenario("Sans boost demandé", setup: { $0.target = false }) { m, _ in
     _ = waitUntil(5) { m.state == .live }
     _ = waitUntil(1) { m.values["oil"] != nil }
     check("pas de repère", m.values["target"] == nil)
+}
+
+scenario("Valeurs pour CarPlay (carte en direct, « À l'écoute ») : seuils, boost maximal, états") { m, sim in
+    Mesures.seuils = ["water": [110, 118], "oil": [85, 135], "iat": [60, 70]]
+    check("connexion", Mesures.lire(m).etat == "CONNEXION…", Mesures.lire(m).etat ?? "valeurs")
+    _ = waitUntil(5) { m.state == .live && m.values["oil"] != nil && m.values["water"] != nil }
+    var v = Mesures.lire(m)
+    check("valeurs en direct", v.etat == nil && v.boost != nil && v.eau == 90 && v.huile == 92, "\(v)")
+    check("huile au-dessus du seuil orange réglé", v.niveauHuile == 1 && v.niveauEau == 0, "\(v)")
+    sim.water = 119
+    check("eau au-dessus du seuil rouge", waitUntil(6) { Mesures.lire(m).niveauEau == 2 }, "\(Mesures.lire(m))")
+    sim.water = 40
+    check("eau froide", waitUntil(6) { Mesures.lire(m).niveauEau == -1 }, "\(Mesures.lire(m))")
+    v = Mesures.lire(m)
+    check("boost maximal gardé", (v.pic ?? -9) >= (v.boost ?? 9) && (v.pic ?? 0) > 0.5, "\(v)")
+    sim.mute = true
+    check("liaison perdue : plus aucune valeur", waitUntil(14) { Mesures.lire(m) == { var x = Valeurs(); x.etat = "LIAISON PERDUE"; return x }() }, "\(Mesures.lire(m))")
 }
 
 scenario("Adaptateur muet : liaison perdue") { m, sim in

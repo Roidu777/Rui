@@ -8,9 +8,11 @@ concurrency: { group: ios-mfd, cancel-in-progress: true }      # un nouvel envoi
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      - name: Choisir Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"; xcodebuild -version
       - name: Tester le protocole OBD de l'app (adaptateur simulé)
         run: |
           cd ecran-mfd-a4; swiftc -o mfd-tests carplay/MFD/{OBDManager,Mesures}.swift carplay/Commun/Valeurs.swift tests/ios/main.swift
