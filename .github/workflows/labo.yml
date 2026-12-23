@@ -10,8 +10,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        essai: [large, petit, ancien]
-        mac: [macos-26]
+        include:
+          - { essai: petit, mac: macos-26 }
+          - { essai: large, mac: macos-26 }
+          - { essai: ancien, mac: macos-15 }
     name: ${{ matrix.essai }}-${{ matrix.mac }}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30

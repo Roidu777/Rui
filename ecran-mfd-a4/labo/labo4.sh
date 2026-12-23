@@ -82,8 +82,9 @@ for t in Display Appearance; do ./ou "$OUT/r$n.png" Album >/dev/null && break; c
 if cherche Album; then ./clic carplay ${p% *} ${p#* }; sleep 3; vue 80; lit 80; heure "pochettes : touché en $p"; else heure "pochettes : option introuvable"; fi
 accueil; icone "Now Playing"; sleep 3; vue 90; lit 90; sleep 2; vue 91; lit 91; mac 90; heure "écoute avec pochette"
 
-P=n; menu Device Home; sleep 6; vue 8; lit 8; heure "page : navigateur quitté"
+# Navigateur quitté pour une autre app, puis rouvert, puis iPhone verrouillé.
+P=n; xcrun simctl launch "$U" com.apple.Preferences; sleep 5; vue 8; lit 8; tel 8; sleep 17; vue 81; lit 81; heure "page : navigateur quitté"
 xcrun simctl launch "$U" fr.perso.nav; sleep 6; vue 9; lit 9; tel 9; heure "page : navigateur revenu"
-menu Device Lock; sleep 6; vue 10; lit 10; heure "page : iPhone verrouillé"; sleep 5
+osascript -e 'tell application "System Events" to tell process "Simulator" to perform action "AXRaise" of (first window whose name does not contain "CarPlay")'; menu Device Lock; sleep 5; vue 10; lit 10; tel 10; heure "page : iPhone verrouillé"
 sed -E 's/.*\[([^]]*)\].*GET ([^ ]*).*/\1 \2/' /tmp/serveur.txt | grep etat > "$OUT/njournal.txt"
 rm -f "$OUT"/*tmp.png "$OUT"/*tmp-tel.png; heure fini

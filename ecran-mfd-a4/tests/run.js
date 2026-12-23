@@ -443,6 +443,9 @@ test('Écran de la voiture (CarPlay) : titre, image, vues par les boutons du vol
   // Navigateur quitté : iOS peut arrêter la page, aucune valeur ne doit rester figée dans la voiture. Le retour remet tout en route.
   const seen = v => p.evaluate(v => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); return navigator.mediaSession.metadata.title; }, v);
   assert(await seen('hidden') === 'EN PAUSE', 'dernières valeurs laissées sur l\'écran de la voiture');
+  await p.waitForTimeout(2300); assert((await now()).t === 'EN PAUSE', 'valeurs remises alors qu\'iOS peut encore geler la page');
+  await p.evaluate(() => { car.hid = 15; }); await shows('^BOOST', 'page qui tourne encore après 15 s, navigateur caché'); await seen('visible');
+  assert(await seen('hidden') === 'EN PAUSE', 'navigateur quitté une deuxième fois');
   await p.evaluate(() => car.snd.pause()); assert(/^BOOST/.test(await seen('visible')), 'pas de retour des valeurs');
   await until(p, () => !document.getElementById('dlg').hidden && /en pause/.test(document.getElementById('dlgMsg').textContent), 'reprise proposée au retour'); await p.click('#dlgOk'); await until(p, () => !car.snd.paused, 'son repris au retour');
   await p.evaluate(() => { S.boost = -0.62; }); await sim(p, { ignition: false }); await shows('^CONTACT \\? \\| MFD A4$', 'contact coupé annoncé');
