@@ -15,6 +15,9 @@ températures, papillon, huile, graphe, chrono et accélérations, diagnostic. D
 Lien (toujours la dernière version) :
 **https://raw.githack.com/Roidu777/Rui/claude/sweet-dirac-a311rs/ecran-mfd-a4/index.html**
 
+Le numéro de version est tout en bas de RÉGLAGES. Après une mise à jour, l'ancienne page peut encore s'afficher à la première
+ouverture : rechargez-la une fois ou deux.
+
 1. iPhone : installez **Bluefy – Web BLE Browser** (Safari ne sait pas faire de Bluetooth) et ouvrez le lien dedans.
    Android : ouvrez le lien dans **Chrome**.
 2. Branchez l'adaptateur (prise OBD sous le volant, à gauche), mettez le contact, fermez les autres apps OBD.

@@ -6,7 +6,7 @@ nul(){ ps ax | grep '[m]ediaremoted' | grep -i simruntime | awk '{print $1}' | x
 icone(){ local p; vue tmp; p=$(./ou "$OUT/tmp.png" "$1") || { echo "pas vu : $1"; return 1; }; set -- $p; ./clic carplay "$1" $(($2-60)); }
 bas(){ local h; vue tmp; h=$(sips -g pixelHeight "$OUT/tmp.png" | awk '/pixelHeight/{print $2}'); ./clic carplay 53 $((h-28)); sleep 2; }
 accueil(){ local i; for i in 1 2 3; do vue tmp; ./ou "$OUT/tmp.png" Calendar >/dev/null && return 0; bas; done; echo "accueil introuvable"; }
-images(){ xcrun simctl spawn "$U" log show --last "$1" --style compact --predicate 'process == "mediaremoted" AND eventMessage CONTAINS "rtwork"' 2>/dev/null \
+images(){ xcrun simctl spawn "$U" log show --last "$1" --style compact --predicate 'eventMessage CONTAINS[c] "artwork" AND (process CONTAINS[c] "mediaremoted" OR process CONTAINS[c] "webkit" OR process CONTAINS[c] "carplay")' 2>/dev/null \
   | grep -iE "title|mime|width|height|identifier" | cut -c1-160 | tail -200 > "$OUT/$2.txt"; }
 defaults write com.apple.CrashReporter DialogType none
 [ $E = large ] && defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES
@@ -51,10 +51,12 @@ w=512; raw=b''.join(b'\0'+b'\xff\xff\xff'*w for _ in range(w))
 def ch(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
 open('/tmp/web/carre.png','wb').write(b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,w,8,2,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b''))
 P
-  xcrun simctl openurl "$U" "http://localhost:8123/pochette.html"; sleep 30; tel 1; ./clic tel 200 400; sleep 3; tel 2
-  icone "Now Playing"; sleep 4; for i in 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do vue $i; sleep 2; done; images 100s journal-images; heure images
-  xcrun simctl openurl "$U" "http://localhost:8123/index.html"; sleep 12; ./clic tel 200 250; sleep 4; tel 3; vue 3; mac 3; sleep 2; vue 4; images 20s journal-page
-  ./clic carplay 665 267; sleep 3; vue 5; tel 5; ./clic carplay 449 267; sleep 3; vue 6; tel 6 ;;
+  # Le premier toucher ferme la bulle d'aide de Safari, le second démarre le son.
+  xcrun simctl openurl "$U" "http://localhost:8123/pochette.html"; sleep 30; ./clic tel 200 400; sleep 3; tel 1; ./clic tel 200 300; sleep 3; tel 2
+  icone "Now Playing"; sleep 4; for i in 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do vue $i; sleep 2; done; tel 25; images 100s journal-images; heure images
+  # La vraie page : le bouton CONNECTER L'ADAPTATEUR relance l'affichage (Safari dit ensuite qu'il ne connaît pas le Bluetooth).
+  xcrun simctl openurl "$U" "http://localhost:8123/index.html"; sleep 12; ./clic tel 200 666; sleep 4; tel 3; vue 3; mac 3; sleep 2; vue 4; images 20s journal-page
+  ./clic carplay 665 267; sleep 3; vue 5; tel 5; ./clic carplay 449 267; sleep 3; vue 6; sleep 3; vue 61; tel 6; ./clic carplay 449 267; sleep 3; vue 62 ;;
 app|large)
   lance "webkit.messageHandlers.mfd.postMessage('connectWifi'); showPage('p-set'); carStart()"; sleep 12; tel 1
   icone "Now Playing"; sleep 5; vue 2; mac 2; sleep 2; vue 3; heure écoute
