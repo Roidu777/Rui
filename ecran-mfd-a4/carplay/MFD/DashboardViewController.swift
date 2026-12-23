@@ -63,6 +63,10 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
         loaded = true
         lastState = ""
         if carPlay { js("MFD.carplay()") }
+        #if DEBUG
+        // Essais dans le simulateur : programme à lancer une fois la page chargée.
+        if !carPlay, let t = ProcessInfo.processInfo.environment["MFD_JS"] { js(t) }
+        #endif
         push()
     }
 

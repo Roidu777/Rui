@@ -1,0 +1,19 @@
+name: Labo CarPlay
+on:
+  push:
+    branches: [claude/sweet-dirac-a311rs]
+    paths: ['ecran-mfd-a4/tests/ios/carplay/**', '.github/workflows/labo-carplay.yml']
+concurrency: { group: labo-carplay, cancel-in-progress: true }
+jobs:
+  labo:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Explorer
+        working-directory: ecran-mfd-a4
+        run: bash tests/ios/carplay/labo.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures, path: ecran-mfd-a4/captures }
