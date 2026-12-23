@@ -1376,9 +1376,9 @@ if(NATIVE){
             :'<b>Wi-Fi</b> : rejoignez d\'abord le Wi-Fi de l\'adaptateur dans les Réglages de l\'iPhone (CarPlay doit alors être branché par câble).');
 }else{
   if('serial' in navigator) $('bUsb').hidden=false;
-  const box=$('obdMsg'); box.hidden=false;
-  if(navigator.bluetooth){ box.className='ok'; box.textContent='✓ Bluetooth disponible dans ce navigateur. Mettez le contact puis appuyez sur le bouton Bluetooth.'; }
-  else box.innerText=BT_MSG();
+  const box=$('obdMsg'), bt=()=>{ box.hidden=false; box.className=navigator.bluetooth?'ok':'';
+    box.innerText=navigator.bluetooth?'✓ Bluetooth disponible dans ce navigateur. Mettez le contact puis appuyez sur le bouton Bluetooth.':BT_MSG(); };
+  bt(); setTimeout(bt,1500); addEventListener('pageshow',bt);       // une extension de Safari peut n'ajouter le Bluetooth qu'un peu après
 }
 $('themes').onclick=e=>{ const b=e.target.closest('button'); if(b) applyTheme(b.dataset.t); };
 $('shiftRpm').value=SHIFT||'';

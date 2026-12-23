@@ -19,13 +19,16 @@ vend aussi après coup pour les A4 à partir de 2020 : regardez dans **ACHATS** 
 CarPlay montre le titre et la pochette du son joué par l'iPhone, même s'il vient d'une page web. MFD joue donc un son muet et
 met ses valeurs à la place du titre et de la pochette.
 
-1. Reliez l'iPhone à l'Audi en CarPlay.
+1. Reliez l'iPhone à l'Audi en CarPlay : par câble sur la prise USB, ou sans fil (associez-le en Bluetooth depuis l'Audi, puis
+   acceptez CarPlay sur l'iPhone).
 2. Dans Bluefy, ouvrez la page MFD et connectez l'adaptateur OBD comme d'habitude.
 3. **RÉGLAGES → AFFICHER SUR L'ÉCRAN DE LA VOITURE.**
 4. Sur l'écran de l'Audi, ouvrez **« À l'écoute »** dans CarPlay.
 
 - **Suivant / précédent** (écran ou volant) changent de vue : boost, températures, tout.
 - **Écran vide, ou encore la musique d'avant ?** Quittez « À l'écoute » et rouvrez-le : il faut l'ouvrir après avoir lancé MFD.
+- **Pour voir le cadran en image**, et pas seulement les valeurs en texte : dans CarPlay, ouvrez **Réglages** et activez
+  **« Afficher l'illustration d'album »** (peut-être dans **Affichage**).
 - La musique et la radio s'arrêtent pendant ce temps : pour la voiture, MFD est le son en cours.
 - Gardez la page ouverte. Si vous quittez Bluefy, l'écran de la voiture affiche **EN PAUSE** au lieu d'anciennes valeurs.
 - Une alerte de température s'affiche en rouge, dans l'image et dans le titre.
