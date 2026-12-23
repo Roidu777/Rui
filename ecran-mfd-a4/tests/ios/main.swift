@@ -6,8 +6,12 @@ import Foundation
 final class Sim {
     var multi = true, fastReply = true, ignition = true, oilExtOnly = true, obdBlockedInExt = false, target = true, mute = false
     var water = 90
+    var stall = 0.0                     // retarde la prochaine réponse (liaison ralentie)
+    var gone: Set<String> = []          // valeurs que le calculateur ne donne plus
     var cmds: [String] = []
     var ext = Date.distantPast
+    private var lastReply = Date.distantPast
+    private var spaces = true, echo = true
     let t0 = Date()
     weak var mgr: OBDManager?
     private var buf = ""
@@ -22,12 +26,22 @@ final class Sim {
             if c.isEmpty { continue }
             cmds.append(c)
             if mute { continue }
-            let resp = answer(c)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.004) { self.mgr?.testReceive(resp + "\r\r>") }
+            let head = echo ? c + "\r" : ""
+            reply(head + answer(c))
         }
     }
 
-    private func hex(_ b: [Int]) -> String { b.map { String(format: "%02X", $0) }.joined(separator: " ") }
+    /// Les réponses arrivent toujours dans l'ordre, même en retard.
+    private func reply(_ s: String) {
+        lastReply = max(lastReply.addingTimeInterval(0.001), Date().addingTimeInterval(0.004 + stall))
+        stall = 0
+        DispatchQueue.main.asyncAfter(deadline: .now() + lastReply.timeIntervalSinceNow) { self.mgr?.testReceive(s + "\r\r>") }
+    }
+
+    /// L'adaptateur redémarre tout seul (baisse de tension au démarrage du moteur) : réglages perdus.
+    func reboot() { spaces = true; echo = true; reply("\r\rELM327 v1.5") }
+
+    private func hex(_ b: [Int]) -> String { b.map { String(format: "%02X", $0) }.joined(separator: spaces ? " " : "") }
 
     private func car() -> (rpm: Double, map: Double, thr: Double) {
         let s = Date().timeIntervalSince(t0)
@@ -67,7 +81,9 @@ final class Sim {
     private func answer(_ c: String) -> String {
         if c.hasPrefix("AT") {
             switch c {
-            case "ATZ": auto = false; return "\r\rELM327 v1.5"
+            case "ATZ": auto = false; spaces = true; echo = true; return "\r\rELM327 v1.5"
+            case "ATE0": echo = false; return "OK"
+            case "ATS0": spaces = false; return "OK"
             case "ATRV": return ignition ? "14.1V" : "12.3V"
             case "ATSP0": auto = true; return "OK"
             case "ATSP6": auto = false; return "OK"
@@ -77,18 +93,18 @@ final class Sim {
         }
         guard ignition else { return (auto && c == "0100") ? "SEARCHING...\rUNABLE TO CONNECT" : "NO DATA" }
         var req = c
-        if req.hasPrefix("01") && req.count % 2 == 1 && req.hasSuffix("1") {     // suffixe « 1 » : réponse rapide
+        if req.count % 2 == 1 && req.hasSuffix("1") {     // suffixe « 1 » : réponse rapide
             if !fastReply { return "?" }
             req = String(req.dropLast())
         }
         let extOn = Date().timeIntervalSince(ext) < 5
         if req.hasPrefix("01") {
-            if obdBlockedInExt && extOn { return "7F 01 7F" }
+            if obdBlockedInExt && extOn { return hex([0x7F, 0x01, 0x7F]) }
             let chars = Array(req)
             var ps = stride(from: 2, to: chars.count - 1, by: 2).map { String(chars[$0...($0 + 1)]) }
             if !multi { ps = Array(ps.prefix(1)) }
             var out = [0x41]
-            for p in ps { if let d = pid(p), sup.contains(p) || p == "00" { out += [Int(p, radix: 16)!] + d } }
+            for p in ps where !gone.contains(p) { if let d = pid(p), sup.contains(p) || p == "00" { out += [Int(p, radix: 16)!] + d } }
             return out.count > 1 ? hex(out) : "NO DATA"
         }
         if req.hasPrefix("22") && req.count == 6 {
@@ -100,11 +116,11 @@ final class Sim {
             case "39C1": d = target ? [(m + 100) >> 8, (m + 100) & 255] : nil
             default: d = nil
             }
-            guard let d else { return "7F 22 31" }
+            guard let d else { return hex([0x7F, 0x22, 0x31]) }
             return hex([0x62, Int(did.prefix(2), radix: 16)!, Int(did.suffix(2), radix: 16)!] + d)
         }
-        if req == "1003" { ext = Date(); return "50 03 00 32 01 F4" }
-        if req == "1001" { ext = .distantPast; return "50 01 00 32 01 F4" }
+        if req == "1003" { ext = Date(); return hex([0x50, 0x03, 0x00, 0x32, 0x01, 0xF4]) }
+        if req == "1001" { ext = .distantPast; return hex([0x50, 0x01, 0x00, 0x32, 0x01, 0xF4]) }
         return "NO DATA"
     }
 }
@@ -167,6 +183,15 @@ check("« réponse en préparation » ignorée", OBDManager.nrc("7F 22 78\r62 20
 check("tension", OBDManager.volts("ATRV\r14.1V\r\r>") == 14.1 && OBDManager.volts("12.6V") == 12.6)
 check("liste des PID", OBDManager.bitmap([0x98, 0x18, 0x80, 0x13], 0) == ["01", "04", "05", "0C", "0D", "11", "1C", "1F", "20"])
 check("nom de l'adaptateur", OBDManager.elmName("ATZ\r\r\rELM327 v1.5\r\r>") == "ELM327 v1.5")
+check("SEARCHING... collé à la réponse", OBDManager.msgs("SEARCHING...4100BE3EB811\r\r>") == [[0x41, 0x00, 0xBE, 0x3E, 0xB8, 0x11]])
+check("réponse incomplète signalée", OBDManager.messages("00B\r0:5902FFD12300\r\r>").first?.cut == true)
+let late: [(String, String, Bool)] = [
+    ("010B110D1", "410C1AF8\r\r>", true), ("010B110D1", "410B9C\r\r>", false), ("ATRV", "410B9C\r\r>", true), ("ATRV", "14.1V\r\r>", false),
+    ("0100", "OK\r\r>", true), ("ATE0", "ATE0\rOK\r\r>", false), ("22202F1", "6239C10640\r\r>", true), ("22202F1", "62202F0E42\r\r>", false),
+    ("22202F1", "7F2231\r\r>", false), ("010C1", "7F2231\r\r>", true), ("010C1", "NO DATA\r\r>", false), ("1003", "5003003201F4\r\r>", false),
+]
+let wrong = late.filter { OBDManager.isLate($0.0, $0.1) != $0.2 }
+check("réponses en retard reconnues", wrong.isEmpty, "\(wrong)")
 
 // ---------------------------------------------------------------- Scénarios
 
@@ -182,8 +207,12 @@ scenario("Contact mis : données en direct, lecture groupée, huile (session ét
     check("huile 92 °C", near(v["oil"], 92, 0.2), "\(v["oil"] ?? -1)")
     check("boost demandé", v["target"] != nil)
     check("tension 14.1 V", v["volt"] == 14.1)
-    check("lecture groupée + réponse rapide utilisées", sim.cmds.contains("010B0C1") && sim.cmds.contains("01110D1"))
-    check("session étendue pour l'huile", sim.cmds.contains("1003") && sim.cmds.contains("22202F"))
+    _ = waitUntil(1.7) { false }
+    let n = { (c: String) in sim.cmds.filter { $0 == c }.count }
+    check("lecture groupée + réponse rapide utilisées", n("010B110D1") > 0 && n("010C041") > 0)
+    check("boost, papillon et vitesse lus le plus souvent", n("010B110D1") > n("010C041") && n("010C041") > 3 * n("01050F1"),
+          "\(n("010B110D1")) / \(n("010C041")) / \(n("01050F1"))")
+    check("session étendue pour l'huile", sim.cmds.contains("1003") && sim.cmds.contains("22202F1"))
     let snap = m.snapshot()
     check("instantané : 10 valeurs", snap.count == 10 && snap["rpm"] is Double)
 }
@@ -195,8 +224,10 @@ scenario("Contact coupé puis remis : attente, reprise, sans PID perdus") { m, s
     check("valeurs effacées (sauf tension)", m.values["rpm"] == nil && m.values["water"] == nil)
     _ = waitUntil(2) { m.values["volt"] == 12.3 }
     check("tension contact coupé", m.values["volt"] == 12.3, "\(m.values["volt"] ?? -1)")
+    let before = sim.cmds.count
     sim.ignition = true
     check("reprise", waitUntil(6) { m.state == .live }, "état \(m.state)")
+    check("réglages de l'adaptateur refaits", sim.cmds.dropFirst(before).contains("ATS0") && sim.cmds.dropFirst(before).contains("ATSH7E0"))
     check("valeurs revenues", waitUntil(3) { m.values["rpm"] != nil && m.values["water"] != nil && m.values["oil"] != nil })
 }
 
@@ -210,7 +241,35 @@ scenario("Contact coupé au branchement : attente puis démarrage", setup: { $0.
 scenario("Adaptateur simple : sans lecture groupée ni réponse rapide", setup: { $0.multi = false; $0.fastReply = false }) { m, sim in
     check("état « live »", waitUntil(5) { m.state == .live }, "état \(m.state)")
     check("valeurs", waitUntil(3) { m.values["rpm"] != nil && m.values["thr"] != nil && m.values["water"] != nil })
-    check("une valeur par requête", sim.cmds.contains("010C") && !sim.cmds.contains("01110D"))
+    check("une valeur par requête", sim.cmds.contains("010C") && !sim.cmds.contains("010C04"))
+    check("huile lue aussi", waitUntil(3) { near(m.values["oil"], 92, 0.2) })
+}
+
+scenario("Réponse en retard : pas de décalage entre questions et réponses") { m, sim in
+    _ = waitUntil(5) { m.state == .live && m.values["oil"] != nil && m.values["target"] != nil }
+    sim.stall = 1.7                      // plus long que le délai accordé (0,8 s + 0,6 s)
+    _ = waitUntil(2.5) { false }
+    let a = m.values["rpm"] ?? -1
+    check("valeurs de nouveau à jour", waitUntil(1) { abs((m.values["rpm"] ?? -1) - a) > 20 }, "régime figé à \(a)")
+    check("chaque valeur à sa place", m.values["speed"] == 50 && m.values["water"] == 90 && m.values["iat"] == 35 && near(m.values["oil"], 92, 0.2))
+    check("toujours en direct", m.state == .live, "état \(m.state)")
+}
+
+scenario("Adaptateur qui redémarre tout seul : réglages refaits") { m, sim in
+    _ = waitUntil(5) { m.state == .live && m.values["oil"] != nil }
+    _ = waitUntil(0.5) { false }
+    let before = sim.cmds.count
+    sim.reboot()
+    check("préparation relancée", waitUntil(2) { sim.cmds.dropFirst(before).contains("ATZ") })
+    check("données revenues", waitUntil(5) { m.state == .live && m.values["rpm"] != nil && m.values["oil"] != nil }, "état \(m.state)")
+    check("sans espaces ni écho", sim.cmds.dropFirst(before).contains("ATS0") && sim.cmds.dropFirst(before).contains("ATE0"))
+}
+
+scenario("Valeur que le calculateur ne donne plus : effacée, pas figée") { m, sim in
+    _ = waitUntil(5) { m.state == .live && m.values["speed"] != nil }
+    sim.gone = ["0D"]
+    check("vitesse effacée après 5 s", waitUntil(7) { m.snapshot()["speed"] is NSNull })
+    check("les autres valeurs restent", m.snapshot()["boost"] is Double && m.snapshot()["rpm"] is Double && m.state == .live)
 }
 
 scenario("Huile en session normale", setup: { $0.oilExtOnly = false }) { m, sim in
@@ -221,7 +280,7 @@ scenario("Huile en session normale", setup: { $0.oilExtOnly = false }) { m, sim 
 
 scenario("Calculateur qui refuse l'OBD en session étendue", setup: { $0.obdBlockedInExt = true }) { m, sim in
     _ = waitUntil(5) { m.state == .live }
-    _ = waitUntil(3) { sim.cmds.filter { $0 == "1001" }.count >= 3 }
+    _ = waitUntil(7) { sim.cmds.filter { $0 == "1001" }.count >= 3 }
     check("régime lu", m.values["rpm"] != nil)
     check("huile lue en alternant les sessions", near(m.values["oil"], 92, 0.2) && sim.cmds.filter { $0 == "1001" }.count >= 3)
 }

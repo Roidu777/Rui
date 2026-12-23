@@ -15,6 +15,7 @@
     accelAt: null,         // secondes : 0 km/h jusque-là, puis +14 km/h par seconde (0-100 en 7,14 s)
     latency: 12,           // délai de réponse (ms)
     wait: 0,               // attente supplémentaire (ms) quand la question n'a pas le suffixe « 1 », comme un vrai ELM327
+    real: false,           // rythme d'un vrai adaptateur : ATZ lent, silence jusqu'au délai ATST quand personne ne répond
     mtu: 20,               // taille des paquets Bluetooth
     flow: true,            // l'adaptateur connaît le contrôle de flux manuel (ATFCSM1)
     stickyFilter: false,   // clone qui ignore ATAR et « ATCRA » sans adresse : le filtre reste jusqu'à ATZ
@@ -26,7 +27,7 @@
   }, window.__SIM_CFG || {});
   const t0 = performance.now();
   const sim = window.__sim = { cfg, cmds: [], msgs: [], said: [], dim: null, searched: false, ext: -1e9, cleared: false,
-    gattUp: false, refuseUntil: 0, andUp: false, hang: cfg.hang, stall: 0 };
+    gattUp: false, refuseUntil: 0, andUp: false, hang: cfg.hang, stall: 0, failWrites: 0, silentDrop: false };
   const H = n => n.toString(16).toUpperCase().padStart(2, '0');
   const txt = s => [...s].map(ch => ch.charCodeAt(0));
   const VIN = 'WAUZZZF40KA012345';
@@ -121,7 +122,7 @@
   // ------------------------------------------------------------ L'adaptateur ELM327
   // Comportement d'après la documentation de l'ELM327 : écho et espaces au démarrage, en-têtes masqués, réponses de plusieurs
   // calculateurs mélangées, et ATFCSM1 refusé (« ? ») tant que ATFCSH et ATFCSD n'ont pas été donnés.
-  function reset() { Object.assign(sim, { header: '7DF', auto: false, echo: true, spaces: true, headers: false, filter: null, fc: 0, fcsh: '', fcsd: '' }); }
+  function reset() { Object.assign(sim, { header: '7DF', auto: false, echo: true, spaces: true, headers: false, filter: null, fc: 0, fcsh: '', fcsd: '', st: 0x32, adapt: 1 }); }
   reset();
   const rid = h => (parseInt(h, 16) + (h.startsWith('7E') ? 8 : 0x6A)).toString(16).toUpperCase();   // adresse de réponse d'un calculateur
   function frames(b) {   // trames CAN : une seule jusqu'à 7 octets, sinon ISO-TP (10 LL…, 21…, 22…)
@@ -166,12 +167,14 @@
     if (/^FCSD[0-9A-F]{2,10}$/.test(a)) { sim.fcsd = a.slice(4); return 'OK'; }
     if (a === 'FCSM1') { if (!sim.fcsh || !sim.fcsd) return '?'; sim.fc = 1; return 'OK'; }
     if (a === 'FCSM0') { sim.fc = 0; return 'OK'; }
+    if (/^ST[0-9A-F]{2}$/.test(a)) sim.st = parseInt(a.slice(2), 16) || 0x32;
+    if (/^AT[012]$/.test(a)) sim.adapt = +a[2];
     return /^(L[01]|AT[012]|ST[0-9A-F]{2})$/.test(a) ? 'OK' : '?';
   }
   function answer(c) {
     c = c.replace(/\s+/g, '').toUpperCase(); sim.cmds.push(c);
     const echo = sim.echo ? c + '\r' : '';
-    if (c.startsWith('AT')) return echo + at(c.slice(2));
+    if (c.startsWith('AT')) { if (cfg.real && c === 'ATZ') sim.slow = 700; return echo + at(c.slice(2)); }
     if (!/^[0-9A-F]+$/.test(c)) return echo + '?';
     let req = c, count = 0;
     if (req.length % 2) { if (!cfg.fastReply) return echo + '?'; count = parseInt(req.slice(-1), 16); req = req.slice(0, -1); }
@@ -183,6 +186,8 @@
     if (sim.header === '7DF') { add('7E8', engine(req)); add('7E9', gearbox(req)); }
     else if (sim.header === '7E0') add('7E8', engine(req));
     else add(rid(sim.header), module(sim.header, req));
+    // Un vrai ELM327 attend la fin du délai ATST (× 4 ms) avant de dire NO DATA, ou de conclure qu'il n'y a plus rien à recevoir.
+    if (cfg.real) sim.slow = !list.length ? sim.st * 4 : count ? 0 : sim.adapt ? 60 : sim.st * 4;
     return pre + show(list, count);
   }
   let inBuf = '';
@@ -224,7 +229,9 @@
     const notifyChar = { uuid: '0000fff1-0000-1000-8000-00805f9b34fb', properties: { notify: true },
       addEventListener: (t, f) => { if (!notifyL.includes(f)) notifyL.push(f); }, startNotifications: async () => {} };
     const writeChar = { uuid: '0000fff2-0000-1000-8000-00805f9b34fb', properties: { writeWithoutResponse: true },
-      writeValueWithoutResponse: async d => { if (!sim.gattUp) throw new Error('GATT Server is disconnected.'); onWrite(new TextDecoder().decode(d)); } };
+      writeValueWithoutResponse: async d => { if (!sim.gattUp) throw new Error('GATT Server is disconnected.');
+        if (sim.failWrites > 0) { sim.failWrites--; throw new Error('GATT operation failed for unknown reason.'); }   // envoi raté, sans déconnexion
+        onWrite(new TextDecoder().decode(d)); } };
     const service = { uuid: '0000fff0-0000-1000-8000-00805f9b34fb', getCharacteristics: async () => [notifyChar, writeChar] };
     const server = { getPrimaryServices: async () => [service],
       getPrimaryService: async u => { if (u === service.uuid) return service; throw new Error('NotFoundError'); } };
@@ -237,7 +244,7 @@
           if (performance.now() < sim.refuseUntil) throw new Error('NetworkError: Connection failed for unknown reason.');
           sim.gattUp = true; return server;
         },
-        disconnect() { if (sim.gattUp) { sim.gattUp = false; setTimeout(() => discL.forEach(f => f()), 5); } },
+        disconnect() { if (sim.gattUp) { sim.gattUp = false; sim.failWrites = 0; if (!sim.silentDrop) setTimeout(() => discL.forEach(f => f()), 5); } },
       },
       addEventListener: (t, f) => { if (t === 'gattserverdisconnected') discL.push(f); } };
     const bt = { requestDevice: async () => { sim.msgs.push('liste'); return device; } };

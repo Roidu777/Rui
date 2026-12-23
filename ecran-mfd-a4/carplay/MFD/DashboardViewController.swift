@@ -22,6 +22,7 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
         view.backgroundColor = .black
 
         let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = []      // bip des alertes sans avoir touché l'écran (CarPlay)
         config.userContentController.add(WeakHandler(self), name: "mfd")
         web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false

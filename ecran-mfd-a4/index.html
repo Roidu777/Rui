@@ -729,7 +729,7 @@ async function cmd1(c,timeout,g){
     Promise.resolve().then(()=>write(c+'\r')).catch(e=>{ if(g===gen && !bad){ bad=e||new Error('?'); stopWait(); } });
     let ok=await p;
     if(g!==gen) throw new Error('liaison changée');
-    if(bad) throw new Error('envoi impossible ('+errTxt(bad)+')');
+    if(bad){ if(tries<2){ await sleep(120); if(g===gen) continue; } throw new Error('envoi impossible ('+errTxt(bad)+')'); }
     if(!ok) ok=await waitPrompt(600);              // réponse en retard : on la laisse finir avant la suite
     while(ok && g===gen && isLate(c,rxBuf)){ STAT.late++; rxBuf=rxBuf.slice(rxBuf.indexOf('>')+1); ok=await waitPrompt(timeout); }
     if(g!==gen) throw new Error('liaison changée');
@@ -834,10 +834,12 @@ function linkDown(reason){
   if(link==='demo'||link==='native') return;
   if(was||link!=='lost'){ log(reason); setLink('lost'); }
 }
-function deadLink(){   // liaison ouverte mais adaptateur muet : on la referme pour la rouvrir
-  if(T.kind==='ble' && bleDev){ try{ bleDev.gatt.disconnect(); }catch(e){} }
+function deadLink(why='L\'adaptateur ne répond plus'){   // liaison ouverte mais inutilisable : on la referme pour la rouvrir
+  const ble=T.kind==='ble';
+  if(ble && bleDev){ try{ bleDev.gatt.disconnect(); }catch(e){} }
   if(T.kind==='android') bridge('reconnect');
-  linkDown('L\'adaptateur ne répond plus : reconnexion…');
+  linkDown(why+' : reconnexion…');
+  if(ble) bleRetry();                              // sans compter sur le navigateur pour annoncer la déconnexion
 }
 
 // Réglages de l'ELM327 : sans écho, ni sauts de ligne, ni espaces (réponses plus courtes, donc plus rapides), ni en-têtes.
@@ -858,9 +860,10 @@ async function session(my){
   if(my!==gen) return;
   setLink('live'); log('OBD prêt : données en direct.');
   pollLoop(my);
-  // Huile et boost demandé : cherchés une fois l'affichage en route, entre deux lectures.
-  await task(async()=>{ await autoOil(); await probeTarget(); buildPlan(); });
+  await audiValues();
 }
+// Huile et boost demandé : cherchés une fois l'affichage en route, entre deux lectures.
+const audiValues=()=>task(async()=>{ await autoOil(); await probeTarget(); buildPlan(); });
 async function handshake(first){
   let r=await cmd('0100',first?5000:3000); probe('0100',r);
   let ok=!!parse01(r)['00'];
@@ -882,7 +885,7 @@ async function afterHandshake(){
     SUP=sup;
   }
   log('PID fournis : '+(SUP?[...SUP].filter(p=>!/^[2468AC]0$/.test(p)).join(' '):'inconnus'));
-  if(has('33')) await readBaro();
+  fastReply=false; if(has('33')) await readBaro();       // réponse rapide : pas encore testée
   // Lecture groupée (plusieurs PID par requête) et réponse rapide : testées ici, repli automatique sinon.
   multi=false; fastReply=true;
   const g=FIRST.filter(has), all=r=>{ const p=parse01(r); return g.every(x=>p[x]); };
@@ -950,7 +953,7 @@ async function pollLoop(my){
   while(my===gen){
     let r;
     try{ r=await task(()=>my===gen?readNext():{}); }
-    catch(e){ if(my===gen) linkDown('Liaison interrompue : '+errTxt(e)); return; }
+    catch(e){ if(my===gen) deadLink('Liaison interrompue ('+errTxt(e)+')'); return; }
     if(my!==gen) return;
     const now=performance.now();
     if(r.ok){ miss=0; okAt=now; if(r.main) n++; }
@@ -958,10 +961,11 @@ async function pollLoop(my){
       log('La voiture ne répond plus (contact coupé ?). Reprise automatique dès qu\'elle répond.');
       if(now-liveAt<20000 && ++flaps>=2 && !careful){ careful=true; log('Réponses irrégulières : l\'adaptateur attendra maintenant le calculateur plus longtemps.'); }
       if(!(await waitCar(my))) return;
-      try{ await task(async()=>{ await setupElm(); await cmd('ATSH7E0',1000); }); }catch(e){ if(my===gen) linkDown('Liaison interrompue : '+errTxt(e)); return; }
+      try{ await task(async()=>{ await setupElm(); await cmd('ATSH7E0',1000); }); }catch(e){ if(my===gen) deadLink('Liaison interrompue ('+errTxt(e)+')'); return; }
       if(my!==gen) return;
       ITEMS.forEach(x=>x.last=0); lastExt=0; miss=0; okAt=liveAt=performance.now();
       setLink('live'); log('La voiture répond : données en direct.');
+      if(!target || !oilCfg && !noOil) audiValues().catch(()=>{});     // recherche peut-être interrompue par la coupure
     }
     if(now-t0>=1000){ rate=n*1000/(now-t0); n=0; t0=now; renderStatus(); }
   }
@@ -985,7 +989,7 @@ async function waitCar(my){
       retryNow=false; lastTry=performance.now();
       if(await task(()=>handshake(false))) return my===gen;
     }
-  }catch(e){}
+  }catch(e){ if(my===gen) deadLink('Liaison interrompue ('+errTxt(e)+')'); }
   return false;
 }
 
@@ -1017,7 +1021,7 @@ async function readOil(){
 }
 async function obdRefused(e){
   if(oilCfg && oilCfg.ext && !oilCfg.alt){
-    log('Le calculateur refuse les valeurs OBD en session étendue (code '+hx(e)+') : l\'huile sera lue en alternant les sessions.');
+    log('Le calculateur refuse les valeurs OBD en session étendue'+(e===null?'':' (code '+hx(e)+')')+' : l\'huile sera lue en alternant les sessions.');
     oilCfg.alt=true; store.set(OIL_KEY,oilCfg); await cmd('1001',800); lastExt=0;
   }
 }
@@ -1033,6 +1037,7 @@ async function autoOil(all){   // all : tout sonder, même si l'adresse est déj
     if(!c.auto){ log('Huile : l\'adresse '+c.did+' (choisie à la main) ne répond pas pour l\'instant.'); return; }
   }
   let opened=false, got=null;
+  await cmd('1001',800); lastExt=0;     // session normale : si l'étendue était encore ouverte, une adresse qui l'exige semblerait s'en passer
   for(const ext of [false,true]){
     if(ext){ const r=await cmd('1003',800); probe('1003',r); lastExt=performance.now(); opened=true;
       if(!find(msgs(r),0x50,0x03)){ log('Session étendue refusée par le calculateur.'); break; } }
@@ -1044,7 +1049,7 @@ async function autoOil(all){   // all : tout sonder, même si l'adresse est déj
       if(!c || c.auto){
         const alt=c&&c.did===did&&c.ext===ext&&c.alt; setOil({did,f:'k10',auto:true,ext,...(alt?{alt}:{})},v);
         log('Température d\'huile trouvée (adresse '+did+(ext?', session étendue':'')+') : '+Math.round(v)+' °C.');
-        if(ext && !alt){ const p=parse01(await cmd('010C',800)); if(!p['0C']) await obdRefused(0); }
+        if(ext && !alt){ const r=await cmd('010C',800); if(!parse01(r)['0C']) await obdRefused(nrc(msgs(r),0x01)); }
       }
       if(!all) return;
     }
@@ -1588,11 +1593,12 @@ async function readAll(){
     const r=await cmd('01'+p,1000), b=msgs(r).find(x=>x[0]===0x41 && x[1]===parseInt(p,16)); RAW.push(p+'='+(b?b.slice(2).map(hx).join(''):flat(r)||'?')); }
 }
 async function fullTest(){
-  const bar=$('testBar'), msg=$('testMsg'), t0=performance.now(), bad=[]; let mods=null;
-  const steps=[['Température d\'huile et boost demandé',async()=>{ await autoOil(true); await probeTarget(); buildPlan(); }],
+  const bar=$('testBar'), msg=$('testMsg'), t0=performance.now(), bad=[]; let mods=null, oil=NaN;
+  const before='Valeurs au début du test : '+values();
+  const steps=[['Température d\'huile et boost demandé',async()=>{ await autoOil(true); oil=S.oil; await probeTarget(); buildPlan(); }],
     ['Codes défaut et véhicule',readDtcs], ['Valeurs Audi',readAudi], ['Valeurs disponibles',readAll], ['Tous les calculateurs',async()=>{ mods=await scanModules(); }]];
   if(!bar.children.length) for(let i=0;i<steps.length*4;i++) bar.appendChild(document.createElement('i'));
-  bar.hidden=msg.hidden=false; DIAG_LOG.length=0;
+  bar.hidden=msg.hidden=false; DIAG_LOG.length=0; DIAG_LOG.push(before);
   for(const [i,[nom,fn]] of steps.entries()){
     [...bar.children].forEach((x,k)=>x.className=k<i*4+2?'l':'');
     msg.textContent='Étape '+(i+1)+' sur '+steps.length+' : '+nom+'…';
@@ -1602,7 +1608,7 @@ async function fullTest(){
   }
   [...bar.children].forEach(x=>x.className='l');
   const s=Math.round((performance.now()-t0)/1000), n=$('dtcList').querySelectorAll('.dtc').length;
-  const txt='✓ Test terminé en '+s+' s.\n\n• Huile : '+(oilCfg?Math.round(S.oil)+' °C (adresse '+oilCfg.did+')':'non trouvée aux adresses connues')+
+  const txt='✓ Test terminé en '+s+' s.\n\n• Huile : '+(!oilCfg?'non trouvée aux adresses connues':(fin(oil)?Math.round(oil)+' °C':'pas de réponse')+' (adresse '+oilCfg.did+')')+
     '\n• Boost demandé : '+(target?'disponible':'non disponible')+'\n• Codes défaut moteur / boîte : '+n+
     '\n• Calculateurs : '+(mods?mods.nr+' ont répondu, '+mods.nd+' défaut(s)':'non lus')+(bad.length?'\n• À revoir : '+bad.join(', '):'');
   msg.textContent=txt; log('Test complet terminé en '+s+' s.');
@@ -1615,8 +1621,8 @@ $('bAudiRead').onclick=()=>exclusive(readAudi);
 $('bModScan').onclick=()=>exclusive(scanModules,'SCAN…');
 
 // ---------- Rapport technique (à coller dans la conversation pour un dépannage à distance) ----------
+const values=()=>KEYS.map(k=>k+'='+(fin(S[k])?+S[k].toFixed(2):'--')).join(' ');
 function report(){
-  const v=k=>fin(S[k])?+S[k].toFixed(2):'--';
   return ['MFD A4 B9 — rapport technique, version '+VERSION,
     'Date : '+new Date().toLocaleString('fr-FR'),
     'Appareil : '+navigator.userAgent,
@@ -1628,7 +1634,7 @@ function report(){
     'Réponses : '+STAT.n+' lues, '+(STAT.n?Math.round(STAT.ms/STAT.n):0)+' ms en moyenne, '+Math.round(STAT.max)+' ms au pire · délais dépassés : '+STAT.out+' · en retard : '+STAT.late,
     'Écran : '+innerWidth+'×'+innerHeight+' · reste allumé : '+(awake||'?'),
     'Huile : '+(oilCfg?JSON.stringify(oilCfg):'non trouvée')+' · boost demandé : '+(target?'oui':'non')+' · pression atmo : '+baro+' kPa',
-    'Valeurs : '+KEYS.map(k=>k+'='+v(k)).join(' '),
+    'Valeurs : '+values(),
     '', '— Sondages —', ...PROBES,
     ...(RAW.length?['', '— Valeurs OBD brutes —', RAW.join(' ')]:[]),
     '', '— Diagnostic —', ...(DIAG_LOG.length?DIAG_LOG:['(pas encore lancé)']),
@@ -1656,7 +1662,7 @@ const CAR_PAGES=['p-mon','p-graph','p-lap'];
 window.MFD={
   // App iPhone : elle lit l'OBD elle-même et envoie les valeurs décodées 10 fois par seconde (null = pas de valeur).
   set(v){ if(link!=='native') setLink('native');
-    if(fin(v.oil) && !oilCfg){ oilCfg={did:'app',f:'k10'}; applyCard4(); }   // huile lue par l'app
+    if(fin(v.oil) && !oilCfg && !noOil){ oilCfg={did:'app',f:'k10'}; applyCard4(); }   // huile lue par l'app
     for(const k of KEYS) if(k in v) S[k]=(v[k]===null)?NaN:+v[k];
     if(fin(v.speed)) perfSample(S.speed,performance.now()); },
   // … et l'état de sa liaison quand elle n'a pas de valeurs : connecting / wait (contact coupé, avec la tension) / lost / idle (démo).

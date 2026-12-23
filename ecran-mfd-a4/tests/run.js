@@ -47,6 +47,24 @@ const tests = [];
 const test = (name, fn, solo = false) => tests.push({ name, fn, solo });
 
 // ------------------------------------------------------------ Connexion et valeurs
+// Le plus long en premier. Certains défauts n'apparaissent qu'au rythme réel (valeurs périmées, session de diagnostic encore ouverte…).
+test('Au rythme d\'un vrai adaptateur : connexion, test complet, puis reprise normale', async () => {
+  const p = await open({ real: true, latency: 45 }), t0 = Date.now();
+  await connect(p); await waitCard(p, 'load', '92', 8000);
+  const ready = (Date.now() - t0) / 1000, t1 = Date.now();
+  await page(p, 'p-diag'); await p.click('#bTest');
+  await until(p, () => !document.getElementById('dlg').hidden, 'fin du test complet', 90000);
+  const took = (Date.now() - t1) / 1000, t = await dialog(p);
+  p.note = `huile affichée après ${ready.toFixed(1)} s, test complet en ${took.toFixed(0)} s`;
+  for (const s of ['Huile : 92 °C (adresse 202F)', 'Boost demandé : disponible', 'moteur / boîte : 5', '7 ont répondu, 4 défaut(s)']) assert(t.includes(s), 'résumé : « ' + s + ' » manquant dans ' + t);
+  assert(ready < 12 && took < 60, 'trop long : ' + p.note);   // la page annonce « environ 1 minute »
+  await p.click('#dlgNo'); await page(p, 'p-mon');
+  await waitCard(p, 'water', '90'); await waitCard(p, 'load', '92');
+  await p.waitForTimeout(6000);                                // la session étendue s'est refermée entre-temps
+  assert(await p.evaluate(() => performance.now() - AGE.oil < 4000), 'huile plus relue après le test');
+  return p;
+});
+
 test('Mode démo : valeurs simulées, filigrane, bouton de connexion ; rien de la démo ne reste ensuite', async () => {
   const p = await open();
   await p.waitForTimeout(1500);
@@ -106,6 +124,19 @@ test('Contact coupé puis mis : attente, reprise, sans PID perdus', async () => 
   assert(await card(p, 'water') === '--', 'eau après coupure : ' + await card(p, 'water'));
   await sim(p, { ignition: true });
   await waitStatus(p, /OBD/, 9000); await waitCard(p, 'water', '90');
+  return p;
+});
+
+test('Contact coupé pendant la recherche de l\'huile : elle est trouvée au retour du contact', async () => {
+  const p = await open();
+  await page(p, 'p-set'); await p.click('#bObd');
+  await until(p, () => window.__sim.cmds.some(c => c.startsWith('22202F')), 'recherche de l\'huile');
+  await sim(p, { ignition: false });
+  await waitStatus(p, /CONTACT/, 12000);
+  assert(await label4(p) === 'CHARGE MOTEUR', 'huile déjà trouvée : le scénario ne teste rien');
+  await sim(p, { ignition: true });
+  await waitStatus(p, /OBD/, 9000);
+  await until(p, () => document.querySelector('.card[data-k=load] .label').textContent === 'TEMP. HUILE' && S.oil > 91 && S.oil < 93 && Number.isFinite(S.target), 'huile et boost demandé');
   return p;
 });
 
@@ -169,6 +200,24 @@ test('Valeur que le calculateur ne donne plus : « -- » au lieu d\'une valeur f
   assert(await card(p, 'water') === '90', 'eau = ' + await card(p, 'water'));
   await sim(p, { oil: 101 });
   await waitCard(p, 'load', '101', 8000);
+  return p;
+});
+
+test('Envoi Bluetooth raté sans déconnexion : renvoyé, sinon la liaison est refermée et rouverte', async () => {
+  const p = await open();
+  await connect(p); await waitCard(p, 'load', '92');
+  await p.evaluate(() => { window.__sim.failWrites = 2; });
+  await p.waitForTimeout(1500);
+  assert(/OBD/.test(await status(p)) && !/econnexion/.test(await p.evaluate(() => LOG.join())), 'liaison coupée pour deux envois ratés');
+  await p.evaluate(() => { window.__sim.silentDrop = true; window.__sim.failWrites = 1e6; });   // et le navigateur n'annonce rien
+  await waitStatus(p, /PERDUE/, 3000);
+  await waitStatus(p, /OBD/, 10000); await waitCard(p, 'water', '90');
+  // Même panne pendant l'attente du contact.
+  await sim(p, { ignition: false }); await waitStatus(p, /CONTACT/, 9000);
+  await p.evaluate(() => { window.__sim.failWrites = 1e6; });
+  await waitStatus(p, /PERDUE/, 8000);
+  await sim(p, { ignition: true });
+  await waitStatus(p, /OBD/, 15000); await waitCard(p, 'water', '90');
   return p;
 });
 
@@ -276,22 +325,27 @@ test('DIAG : codes par calculateur, VIN, scan (trames multiples), effacement con
 test('TEST COMPLET : un seul bouton, rapport copié, jamais de numéro VIN dedans', async () => {
   const p = await open();
   await connect(p);
+  await until(p, () => Number.isFinite(S.oil), 'huile');
+  await p.evaluate(() => { LIFE.oil = 300; });   // en vrai le test dure bien plus de 15 s : la valeur affichée a expiré à la fin
   await page(p, 'p-diag');
   await p.click('#bTest'); await p.waitForTimeout(150); await p.click('#bTest');   // double appui
   await until(p, () => /Étape 5 sur 5/.test(document.getElementById('testMsg').textContent), 'dernière étape', 30000);
   await until(p, () => /Test terminé/.test(document.getElementById('dlgMsg').textContent) && !document.getElementById('dlg').hidden, 'fin du test', 30000);
   const t = await dialog(p);
+  await p.evaluate(() => { delete LIFE.oil; });
   for (const s of ['Huile : 92 °C (adresse 202F)', 'Boost demandé : disponible', 'moteur / boîte : 5', '7 ont répondu, 4 défaut(s)']) assert(t.includes(s), 'résumé : « ' + s + ' » manquant dans ' + t);
   await p.click('#dlgOk');
   await until(p, () => /✓ Rapport copié/.test(document.getElementById('repMsg').textContent), 'copie du rapport');
   const r = await p.evaluate(() => navigator.clipboard.readText());
-  for (const s of ['Module 03 Freins ABS / ESP (MODULE_713) : C1006 12', 'Module 09 Électronique centrale : pas de réponse', '8W0907115T · 0003 · R4 2.0l TFSI', '— Valeurs OBD brutes —', '42=3714', '62=91', '1003 →', 'Bluetooth : service 0000fff0'])
+  for (const s of ['Module 03 Freins ABS / ESP (MODULE_713) : C1006 12', 'Module 09 Électronique centrale : pas de réponse', '8W0907115T · 0003 · R4 2.0l TFSI', '— Valeurs OBD brutes —', '42=3714', '62=91', '1003 →', 'Bluetooth : service 0000fff0', 'Valeurs au début du test : boost='])
     assert(r.includes(s), 'rapport : « ' + s + ' » manquant');
   assert((await p.textContent('#vehInfo')).includes(VIN), 'VIN absent de l\'écran');
   assert(!r.includes(VIN) && !r.includes('57 41 55 5A') && !r.includes('5741555A'), 'le VIN est dans le rapport');
   assert(!(await cmds(p)).includes('22F190'), 'VIN demandé aux calculateurs');
   assert((await cmds(p)).filter(c => c === 'ATFCSM1').length === 1, 'test lancé deux fois');
-  await page(p, 'p-mon'); await waitCard(p, 'water', '90'); await waitCard(p, 'load', '92');
+  assert(await p.evaluate(() => oilCfg.ext === true), 'huile : la session étendue, encore ouverte, a faussé le test');
+  await p.evaluate(() => { S.oil = NaN; });
+  await page(p, 'p-mon'); await waitCard(p, 'water', '90'); await waitCard(p, 'load', '92');   // huile relue après le test
   return p;
 });
 
@@ -416,6 +470,11 @@ test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaiso
   assert(await label4(p) === 'CHARGE MOTEUR', 'huile absente : charge affichée');
   await p.evaluate(v => window.MFD.set({ ...v, water: null }), values);
   await waitCard(p, 'water', '--', 2000);
+  await p.evaluate(v => window.MFD.set({ ...v, oil: 97 }), values); await waitCard(p, 'load', '97', 2000);
+  assert(await label4(p) === 'TEMP. HUILE', 'huile lue par l\'app non affichée');
+  await page(p, 'p-set'); await p.click('#bOilReset'); await page(p, 'p-mon');
+  await p.evaluate(v => window.MFD.set({ ...v, oil: 97 }), values); await waitCard(p, 'load', '40', 2000);
+  assert(await label4(p) === 'CHARGE MOTEUR', 'choix « charge moteur » non gardé');
   await p.evaluate(() => window.MFD.state('wait', 12.31));
   await waitStatus(p, /CONTACT/, 2000);
   assert(await p.textContent('#volt') === '12.3V', 'tension contact coupé : ' + await p.textContent('#volt'));

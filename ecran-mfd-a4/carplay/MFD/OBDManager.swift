@@ -3,7 +3,8 @@ import Foundation
 import Network
 
 /// Lit les données moteur via un adaptateur ELM327, en Bluetooth LE ou en Wi-Fi, et les décode.
-/// Même déroulé que la page index.html : lecture groupée, attente du contact, huile Audi, boost demandé, tension.
+/// Même déroulé que la page index.html : lecture groupée et par priorité, attente du contact, réponses en retard écartées,
+/// adaptateur qui redémarre repréparé, huile Audi, boost demandé, tension.
 /// - Bluetooth LE (4.0) : la plupart des adaptateurs « BLE » (OBD BLE, Vgate iCar Pro BLE, OBDLink CX, Veepeak BLE+…).
 ///   Fonctionne aussi avec CarPlay sans fil.
 /// - Wi-Fi : la plupart des ELM327 Wi-Fi (192.168.0.10:35000). L'iPhone doit rejoindre le Wi-Fi de l'adaptateur,
@@ -49,31 +50,42 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private var gen = 0                       // change à chaque session : les réponses d'une ancienne session sont ignorées
     private var buffer = ""
     private var pending: ((String) -> Void)?
+    private var command = ""                  // commande en cours et son délai
+    private var commandTimeout = 1.5
     private var timeoutWork: DispatchWorkItem?
-    private var late = false
+    private var grace = false
     private var timeouts = 0
+    private var bootAt = Date.distantPast
     private var pendingLogs: [String] = []
 
     // MARK: Lecture
-    private enum Item { case pids([String]), oil, target }
-    private struct Oil { var did: String; var ext: Bool; var alt: Bool }
+    private enum What { case pids([String]), ping, oil, target, baro, volt }
+    private struct Item { let what: What; let period: Double; var last = Date.distantPast }
+    private struct Oil: Equatable { var did: String; var ext: Bool; var alt: Bool }
+    /// Boost, papillon et vitesse tiennent dans une seule réponse courte : lus ensemble, à chaque fois.
+    private static let first = ["0B", "11", "0D"]
+    /// Cadence voulue (s) : ce qui bouge vite passe en premier.
+    private static let pace = ["0B": 0.06, "11": 0.12, "0D": 0.12, "0C": 0.15, "04": 0.8, "05": 1.5, "0F": 1.5]
+    /// Âge maximal affichable (s) ; 15 s pour les autres valeurs.
+    private static let life = ["boost": 5.0, "rpm": 5.0, "thr": 5.0, "speed": 5.0]
     private var sup: Set<String>?             // PID fournis par le calculateur moteur (nil = inconnu)
     private var multi = false                 // plusieurs PID par requête (bien plus fluide)
     private var fastReply = true              // suffixe « 1 » : l'ELM327 répond dès la 1re réponse
     private var baro = 101.0                  // pression atmosphérique (kPa)
-    private var fastPlan: [[String]] = []
-    private var slowPlan: [Item] = []
-    private var slowIndex = 0
+    private var items: [Item] = []
     private var planned = false
-    private var emptyCycles = 0
-    private var lastVolt = Date.distantPast, lastBaro = Date.distantPast, lastExt = Date.distantPast
+    private var audiPending = false           // huile et boost demandé : cherchés une fois l'affichage en route
+    private var misses = 0, flaps = 0
+    private var okAt = Date(), liveAt = Date()
+    private var careful = false               // réponses irrégulières : l'ELM327 attend le calculateur plus longtemps
+    private var lastExt = Date.distantPast
     // Température d'huile Audi (« mode 22 », dixièmes de kelvin) : 202F = Simos 18 (EA888 / DMSA), 11BE = autres.
     private let oilKnown = ["202F", "11BE"]
     private var oil: Oil?
     private var target = false                // boost demandé (Simos 18 : 39C1) disponible
     private var waitStart = Date(), waitLastTry = Date(), waitVmin: Double?
 
-    private static let plen: [String: Int] = ["00": 4, "20": 4, "40": 4, "01": 4, "04": 1, "05": 1, "0B": 1, "0C": 2,
+    private static let plen: [String: Int] = ["00": 4, "20": 4, "40": 4, "60": 4, "80": 4, "A0": 4, "C0": 4, "01": 4, "04": 1, "05": 1, "0B": 1, "0C": 2,
                                               "0D": 1, "0F": 1, "11": 1, "1F": 2, "21": 2, "31": 2, "33": 1]
     /// Services « liaison série » des ELM327 Bluetooth LE, par ordre de préférence.
     private static let preferred = ["FFF0", "FFE0", "18F0", "AE00", "FFB0", "FEE7", "FFE5",
@@ -159,7 +171,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         let now = Date()
         var out: [String: Any] = [:]
         for k in Self.keys {
-            if let v = values[k], let t = stamp[k], now.timeIntervalSince(t) < 8 { out[k] = v } else { out[k] = NSNull() }
+            if let v = values[k], let t = stamp[k], now.timeIntervalSince(t) < Self.life[k] ?? 15 { out[k] = v } else { out[k] = NSNull() }
         }
         return out
     }
@@ -170,11 +182,15 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         switch c.state {
         case .poweredOn:
             if scanRequested { startScan(); return }
-            if peripheral == nil, tcp == nil { autoConnect() }
+            if tcp != nil { return }
+            if let p = peripheral, !userStop {           // Bluetooth coupé puis remis : la liaison suit
+                openBLE(central.retrievePeripherals(withIdentifiers: [p.identifier]).first ?? p)
+            } else { autoConnect() }
         case .unauthorized:
             log("Autorisez le Bluetooth pour MFD dans Réglages iOS → MFD.")
         case .poweredOff:
             log("Le Bluetooth de l'iPhone est désactivé.")
+            if peripheral != nil { newGen(); writeChar = nil; notifyReady = false; setState(.lost) }
         default: break
         }
     }
@@ -208,6 +224,12 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         log("Connecté à \(p.name ?? "l'adaptateur"), préparation…")
         setState(.connecting)
         p.discoverServices(nil)
+        let my = gen
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) {      // préparation figée : on referme, la reconnexion suit
+            guard p === self.peripheral, my == self.gen, self.state == .connecting else { return }
+            self.log("L'adaptateur ne termine pas la connexion : nouvel essai…")
+            self.central.cancelPeripheralConnection(p)
+        }
     }
 
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
@@ -351,12 +373,13 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func newGen() {
         gen += 1
         timeoutWork?.cancel(); timeoutWork = nil
-        pending = nil; buffer = ""; late = false; timeouts = 0
+        pending = nil; buffer = ""; grace = false; timeouts = 0
     }
 
     /// Envoie une commande ; `done` reçoit la réponse brute (même incomplète si le délai est dépassé).
     /// Rien n'est rappelé si la session a changé entre-temps ou si la liaison est fermée : la suite s'arrête là.
     private func send(_ cmd: String, _ timeout: Double = 1.5, retry: Bool = true, _ done: @escaping (String) -> Void) {
+        if rebooted() { return }
         let my = gen
         let data = Data((cmd + "\r").utf8)
         let write: () -> Void
@@ -369,7 +392,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             write = { tw(cmd + "\r") }
         } else { return }
         buffer = ""
-        late = false
+        command = cmd; commandTimeout = timeout
         pending = { r in
             guard my == self.gen else { return }
             if retry && r.contains("STOPPED") { self.send(cmd, timeout, retry: false, done); return }   // commande interrompue
@@ -379,7 +402,8 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         write()
     }
 
-    private func arm(_ t: Double) {
+    private func arm(_ t: Double, grace g: Bool = false) {
+        grace = g
         timeoutWork?.cancel()
         let work = DispatchWorkItem { self.timedOut() }
         timeoutWork = work
@@ -388,23 +412,39 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     private func received(_ s: String) {
         buffer += s
-        if pending != nil, buffer.contains(">") { complete(ok: true) }
+        while pending != nil, let end = buffer.firstIndex(of: ">") {
+            // Réponse d'une commande d'avant, arrivée en retard : écartée, sinon tout serait décalé d'une commande.
+            if Self.isLate(command, String(buffer[...end])) { buffer.removeSubrange(...end); arm(commandTimeout); continue }
+            complete(ok: true)
+        }
     }
 
     private func timedOut() {
-        if !late { late = true; arm(0.6); return }      // réponse en retard : on la laisse finir avant la suite
+        if !grace { arm(0.6, grace: true); return }      // réponse en retard : on la laisse finir avant la suite
         complete(ok: false)
     }
 
     private func complete(ok: Bool) {
         timeoutWork?.cancel(); timeoutWork = nil
         guard let cb = pending else { return }
+        if ok, command != "ATZ", rebooted() { return }
         pending = nil
+        let r = buffer
+        buffer = ""
         if ok { timeouts = 0 } else {
             timeouts += 1
             if timeouts >= 6 { log("L'adaptateur ne répond plus : reconnexion…"); deadLink(); return }
         }
-        cb(buffer)
+        cb(r)
+    }
+
+    /// Message d'accueil de l'ELM327 sans l'avoir demandé : il a redémarré (démarrage du moteur…) et a perdu ses réglages.
+    private func rebooted() -> Bool {
+        guard buffer.range(of: "ELM327", options: .caseInsensitive) != nil,
+              Date().timeIntervalSince(bootAt) > 8 * timeScale else { return false }
+        log("L'adaptateur a redémarré : nouvelle préparation.")
+        startSession()
+        return true
     }
 
     /// Liaison ouverte mais adaptateur muet : on la referme pour la rouvrir.
@@ -427,10 +467,11 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func startSession() {
         newGen()
         planned = false
+        bootAt = Date()
         setState(.connecting)
         send("ATZ", 3) { r in
             self.log("Adaptateur : \(Self.elmName(r))")
-            self.runAll(["ATE0", "ATL0", "ATS1", "ATH0", "ATAT2"]) {
+            self.setupElm {
                 self.readVolt {
                     self.send("ATSP6") { _ in          // ATSP6 = CAN 11 bits 500 kb/s (Audi B9)
                         self.handshake(first: true) { ok in
@@ -442,6 +483,11 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                 }
             }
         }
+    }
+
+    /// Réglages de l'ELM327 : sans écho, ni sauts de ligne, ni espaces (réponses plus courtes, donc plus rapides), ni en-têtes.
+    private func setupElm(_ done: @escaping () -> Void) {
+        runAll(["ATE0", "ATL0", "ATS0", "ATH0", careful ? "ATAT1" : "ATAT2", careful ? "ATST64" : "ATST32"], 1.5, done)
     }
 
     /// 0100 : la voiture répond-elle ? (contact mis)
@@ -471,7 +517,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     private func moreBitmaps(_ base: Int, _ done: @escaping () -> Void) {
         let key = String(format: "%02X", base)
-        guard base <= 0x40, sup?.contains(key) == true else { done(); return }
+        guard base <= 0xC0, sup?.contains(key) == true else { done(); return }
         send("01" + key) { r in
             guard let x = Self.data01(r)[key], x.count >= 4 else { done(); return }
             self.sup?.formUnion(Self.bitmap(x, base))
@@ -480,33 +526,34 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     private func afterBitmaps() {
-        if let s = sup { log("PID fournis : " + s.subtracting(["20", "40", "60"]).sorted().joined(separator: " ")) }
+        if let s = sup {
+            log("PID fournis : " + s.subtracting(["20", "40", "60", "80", "A0", "C0"]).sorted().joined(separator: " "))
+        }
+        fastReply = false
         readBaro {
             self.testMulti {
                 let g = self.multi ? "oui" : "non (une valeur à la fois)"
                 let f = self.fastReply ? "oui" : "non"
                 self.log("Lecture groupée : \(g) · réponse rapide : \(f).")
-                self.autoOil {
-                    self.probeTarget {
-                        self.buildPlan()
-                        self.goLive("OBD prêt : données en direct.")
-                    }
-                }
+                self.target = false
+                self.values["target"] = nil
+                self.buildPlan()
+                self.planned = true
+                self.audiPending = true
+                self.goLive("OBD prêt : données en direct.")
             }
         }
     }
 
     private func readBaro(_ done: @escaping () -> Void) {
-        lastBaro = Date()
         guard has("33") else { done(); return }
-        send("0133") { r in
+        send("0133" + (fastReply ? "1" : ""), 0.8) { r in
             if let b = Self.data01(r)["33"] { self.decode("33", b) }
             done()
         }
     }
 
     private func readVolt(_ done: @escaping () -> Void) {
-        lastVolt = Date()
         send("ATRV", 1) { r in
             if let v = Self.volts(r) { self.put("volt", v) }
             done()
@@ -516,22 +563,41 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     /// Lecture groupée (plusieurs PID par requête) et réponse rapide : testées ici, repli automatique sinon.
     private func testMulti(_ done: @escaping () -> Void) {
         multi = false; fastReply = true
-        guard has("0B"), has("0C") else { done(); return }
-        send("010B0C") { r in
-            let p = Self.data01(r)
-            self.multi = p["0B"] != nil && p["0C"] != nil
-            self.send(self.multi ? "010B0C1" : "010C1") { r2 in
-                let p2 = Self.data01(r2)
-                self.fastReply = self.multi ? (p2["0B"] != nil && p2["0C"] != nil) : p2["0C"] != nil
+        let g = Self.first.filter { self.has($0) }
+        guard let one = g.first else { done(); return }
+        let all: (String) -> Bool = { r in let p = Self.data01(r); return g.allSatisfy { p[$0] != nil } }
+        let fast: () -> Void = {
+            self.send("01" + (self.multi ? g.joined() : one) + "1") { r in
+                self.fastReply = self.multi ? all(r) : Self.data01(r)[one] != nil
                 done()
             }
+        }
+        guard g.count > 1 else { fast(); return }
+        send("01" + g.joined()) { r in self.multi = all(r); fast() }
+    }
+
+    /// Lecture d'une valeur constructeur : (réponse brute, octets). Réponse rapide si l'adaptateur la gère ; si la réponse est
+    /// en plusieurs trames, ou si le calculateur demande un délai (7F 22 78), la question est reposée normalement.
+    private func ask22(_ did: String, _ timeout: Double = 0.5, _ done: @escaping (String, [UInt8]?) -> Void) {
+        send("22" + did + (fastReply ? "1" : ""), timeout) { r in
+            let again = self.fastReply && Self.messages(r).contains { $0.cut || ($0.b.count > 2 && $0.b[0] == 0x7F && $0.b[2] == 0x78) }
+            guard again else { done(r, Self.data22(r, did)); return }
+            self.send("22" + did, max(timeout, 1.5)) { done($0, Self.data22($0, did)) }
         }
     }
 
     // MARK: Huile (session normale, sinon session de diagnostic étendue 10 03 : lecture seule)
 
     private func autoOil(_ done: @escaping () -> Void) {
-        oilStep(ext: false, index: 0, done)
+        let search: () -> Void = {            // session normale d'abord ; l'étendue, encore ouverte, fausserait la réponse
+            self.send("1001", 0.8) { _ in self.lastExt = .distantPast; self.oilStep(ext: false, index: 0, done) }
+        }
+        guard let o = oil else { search(); return }
+        readOil { ok in                       // adresse déjà connue : une seule question suffit
+            guard ok else { search(); return }
+            self.log("Huile : adresse \(o.did) (gardée) : \(Int((self.values["oil"] ?? 0).rounded())) °C.")
+            done()
+        }
     }
 
     private func oilStep(ext: Bool, index: Int, _ done: @escaping () -> Void) {
@@ -545,13 +611,14 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             return
         }
         let did = oilKnown[index]
-        send("22" + did, 0.6) { r in
-            if let v = Self.oilTemp(Self.data22(r, did)), v > -30, v < 160 {
-                self.oil = Oil(did: did, ext: ext, alt: false)
+        ask22(did, 0.6) { _, b in
+            if let v = Self.oilTemp(b), v > -30, v < 160 {
+                let alt = self.oil == Oil(did: did, ext: ext, alt: true)      // alternance des sessions déjà constatée
+                self.oil = Oil(did: did, ext: ext, alt: alt)
                 self.saveOil()
                 self.put("oil", v)
                 self.log("Température d'huile trouvée (adresse \(did)\(ext ? ", session étendue" : "")) : \(Int(v.rounded())) °C.")
-                guard ext else { done(); return }
+                guard ext, !alt else { done(); return }
                 self.send("010C", 0.8) { r2 in       // le calculateur répond-il encore à l'OBD en session étendue ?
                     if Self.data01(r2)["0C"] == nil { self.obdRefused(done) } else { done() }
                 }
@@ -567,7 +634,8 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             else { self.log("Température d'huile : pas de réponse aux adresses connues.") }
             done()
         }
-        if opened { send("1001", 0.8) { _ in self.lastExt = .distantPast; finish() } } else { finish() }
+        let keep = oil.map { $0.ext && !$0.alt } ?? false       // session encore utile pour lire l'huile
+        if opened && !keep { send("1001", 0.8) { _ in self.lastExt = .distantPast; finish() } } else { finish() }
     }
 
     /// Certains calculateurs refusent les valeurs OBD en session étendue : on alterne alors les sessions pour l'huile.
@@ -575,17 +643,18 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         guard var o = oil, o.ext, !o.alt else { done(); return }
         log("Le calculateur refuse les valeurs OBD en session étendue : l'huile sera lue en alternant les sessions.")
         o.alt = true; oil = o; saveOil()
+        if planned { buildPlan() }                // huile demandée moins souvent
         send("1001", 0.8) { _ in self.lastExt = .distantPast; done() }
     }
 
-    private func readOil(_ done: @escaping () -> Void) {
-        guard let o = oil else { done(); return }
+    private func readOil(_ done: @escaping (Bool) -> Void) {
+        guard let o = oil else { done(false); return }
         let read: () -> Void = {
-            self.send("22" + o.did, 0.5) { r in
+            self.ask22(o.did) { r, b in
                 let after: () -> Void = {
-                    if let v = Self.oilTemp(Self.data22(r, o.did)), v > -40, v < 200 { self.put("oil", v) }
-                    else if Self.nrc(r, 0x22) != nil { self.lastExt = .distantPast }   // session retombée : rouverte au tour suivant
-                    done()
+                    if let v = Self.oilTemp(b), v > -40, v < 200 { self.put("oil", v); done(true); return }
+                    if Self.nrc(r, 0x22) != nil { self.lastExt = .distantPast }   // session retombée : rouverte au tour suivant
+                    done(false)
                 }
                 if o.ext && o.alt { self.send("1001", 0.8) { _ in self.lastExt = .distantPast; after() } } else { after() }
             }
@@ -606,12 +675,11 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func probeTarget(_ done: @escaping () -> Void) {
         target = false
         values["target"] = nil
-        send("2239C0", 0.6) { ra in
+        ask22("39C0", 0.6) { _, a in
             self.send("010B", 0.8) { rm in
-                self.send("2239C1", 0.6) { rt in
+                self.ask22("39C1", 0.6) { _, t in
                     defer { done() }
-                    guard let a = Self.data22(ra, "39C0"), a.count >= 2, let m = Self.data01(rm)["0B"]?.first,
-                          let t = Self.data22(rt, "39C1"), t.count >= 2 else { return }
+                    guard let a, a.count >= 2, let m = Self.data01(rm)["0B"]?.first, let t, t.count >= 2 else { return }
                     let kpa = (Double(a[0]) * 256 + Double(a[1])) / 10
                     if abs(kpa - Double(m)) > 15 {
                         self.log("Boost demandé Audi : échelle inattendue (\(Int(kpa)) contre \(m) kPa), non utilisé.")
@@ -626,8 +694,8 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     private func readTarget(_ done: @escaping () -> Void) {
-        send("2239C1", 0.5) { r in
-            if let t = Self.data22(r, "39C1"), t.count >= 2 {
+        ask22("39C1") { _, t in
+            if let t, t.count >= 2 {
                 self.put("target", (Double(t[0]) * 256 + Double(t[1])) / 1000 - self.baro / 100)
             }
             done()
@@ -638,85 +706,71 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     private func has(_ p: String) -> Bool { sup?.contains(p) ?? true }
 
-    /// Boost, régime, papillon et vitesse à chaque tour ; une valeur lente intercalée (températures, charge, huile, boost demandé).
+    /// L'adaptateur ne traite qu'une question à la fois : à chaque tour, on pose celle qui a le plus de retard sur sa cadence.
     private func buildPlan() {
-        let f = ["0B", "0C", "11", "0D"].filter { self.has($0) }
-        let s = ["04", "05", "0F"].filter { self.has($0) }
-        if multi {
-            fastPlan = [["0B", "0C"].filter { self.has($0) }, ["11", "0D"].filter { self.has($0) }].filter { !$0.isEmpty }
-            slowPlan = s.isEmpty ? [] : [.pids(s)]
-        } else {
-            fastPlan = f.map { [$0] }
-            slowPlan = s.map { .pids([$0]) }
-        }
-        if oil != nil { slowPlan.append(.oil) }
-        if target { slowPlan.append(.target) }
-        slowIndex = 0
-        planned = true
+        let groups = multi ? [Self.first, ["0C", "04"], ["05", "0F"]] : (Self.first + ["0C", "04", "05", "0F"]).map { [$0] }
+        items = groups.map { $0.filter { self.has($0) } }.filter { !$0.isEmpty }
+            .map { g in Item(what: .pids(g), period: g.compactMap { Self.pace[$0] }.min() ?? 1) }
+        if items.isEmpty { items.append(Item(what: .ping, period: 1.5)) }      // rien à lire : la voiture répond-elle ?
+        if let o = oil { items.append(Item(what: .oil, period: o.alt ? 4 : 1.5)) }
+        if target { items.append(Item(what: .target, period: 0.25)) }
+        if has("33") { items.append(Item(what: .baro, period: 20)) }
+        items.append(Item(what: .volt, period: 3))
     }
 
     private func goLive(_ msg: String) {
-        emptyCycles = 0
+        misses = 0; okAt = Date(); liveAt = okAt
         setState(.live)
         log(msg)
-        pollCycle()
+        next()
     }
 
-    private func pollCycle() {
-        let my = gen
+    private func next() {
         guard state == .live else { return }
-        if fastPlan.isEmpty && slowPlan.isEmpty {     // rien à lire : on vérifie seulement que la voiture répond
-            handshake(first: false) { ok in self.cycleDone(ok) }
+        let my = gen, now = Date()
+        if audiPending, items.allSatisfy({ $0.last != .distantPast }) {      // affichage en route : valeurs Audi
+            audiPending = false
+            autoOil { self.probeTarget { self.buildPlan(); self.next() } }
             return
         }
-        runFast(fastPlan, ok: false) { ok in
-            self.runSlow { got in
-                self.extras {
-                    if my == self.gen { self.cycleDone(ok || got) }
-                }
-            }
+        var best = -1.0, k = 0
+        for (i, x) in items.enumerated() {
+            let age = now.timeIntervalSince(x.last)
+            var s = age / x.period
+            if age > 5, x.period < 5 { s += 1000 }                           // jamais oubliée plus de 5 s
+            if s > best { best = s; k = i }
+        }
+        guard best >= 1 else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { if my == self.gen { self.next() } }
+            return
+        }
+        items[k].last = now
+        switch items[k].what {
+        case .pids(let g): read01(g) { self.itemDone($0) }
+        case .ping: send("0100") { self.itemDone(Self.data01($0)["00"] != nil) }
+        case .oil: readOil { _ in self.itemDone(nil) }
+        case .target: readTarget { self.itemDone(nil) }
+        case .baro: readBaro { self.itemDone(nil) }
+        case .volt: readVolt { self.itemDone(nil) }
         }
     }
 
-    private func runFast(_ groups: [[String]], ok: Bool, _ done: @escaping (Bool) -> Void) {
-        guard let g = groups.first else { done(ok); return }
-        read01(g) { got in self.runFast(Array(groups.dropFirst()), ok: ok || got, done) }
-    }
-
-    private func runSlow(_ done: @escaping (Bool) -> Void) {
-        guard !slowPlan.isEmpty else { done(false); return }
-        let item = slowPlan[slowIndex % slowPlan.count]
-        slowIndex += 1
-        switch item {
-        case .pids(let g): read01(g, done)
-        case .oil: readOil { done(false) }
-        case .target: readTarget { done(false) }
-        }
-    }
-
-    private func extras(_ done: @escaping () -> Void) {
+    /// ok : la voiture a répondu (nil : question sans rapport avec sa présence).
+    private func itemDone(_ ok: Bool?) {
         let now = Date()
-        if now.timeIntervalSince(lastVolt) > 5 { readVolt(done); return }
-        if has("33") && now.timeIntervalSince(lastBaro) > 30 {
-            lastBaro = now
-            send("0133" + (fastReply ? "1" : ""), 0.8) { r in
-                if let b = Self.data01(r)["33"] { self.decode("33", b) }
-                done()
-            }
-            return
-        }
-        done()
-    }
-
-    private func cycleDone(_ ok: Bool) {
-        if ok { emptyCycles = 0 } else { emptyCycles += 1 }
-        if emptyCycles >= 3 {
+        if ok == true { misses = 0; okAt = now }
+        if ok == false { misses += 1 }
+        if misses >= 5, now.timeIntervalSince(okAt) > 2.5 * timeScale {
             log("La voiture ne répond plus (contact coupé ?). Reprise automatique dès qu'elle répond.")
+            if now.timeIntervalSince(liveAt) < 20 * timeScale, !careful {
+                flaps += 1
+                if flaps >= 2 { careful = true; log("Réponses irrégulières : l'adaptateur attendra maintenant le calculateur plus longtemps.") }
+            }
             waitCar()
             return
         }
         let my = gen
-        DispatchQueue.main.async { if my == self.gen { self.pollCycle() } }
+        DispatchQueue.main.async { if my == self.gen { self.next() } }
     }
 
     private func read01(_ g: [String], _ done: @escaping (Bool) -> Void) {
@@ -763,6 +817,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     /// (le démarrage du moteur la fait monter) avec un essai par minute, et plus rien après 15 min
     /// (pour ne pas empêcher la voiture de se mettre en veille).
     private func waitCar() {
+        misses = 0
         let volt = values["volt"], t = stamp["volt"]
         values = [:]; stamp = [:]
         if let volt, let t { values["volt"] = volt; stamp["volt"] = t }
@@ -779,10 +834,9 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     }
 
     private func waitTick() {
-        let el = Date().timeIntervalSince(waitStart) / timeScale
-        if el < 60 { waitTry(); return }
-        readVolt {
-            var go = false
+        readVolt {                            // question posée à l'adaptateur seul : ne réveille pas la voiture
+            let el = Date().timeIntervalSince(self.waitStart) / self.timeScale
+            var go = el < 60
             if let v = self.values["volt"] {
                 if v >= 13.2 || (self.waitVmin.map { v - $0 >= 0.5 } ?? false) { go = true }
                 self.waitVmin = min(self.waitVmin ?? v, v)
@@ -796,11 +850,14 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         waitLastTry = Date()
         handshake(first: false) { ok in
             guard ok else { self.scheduleWait(); return }
-            if self.planned {
-                self.lastBaro = .distantPast; self.lastExt = .distantPast
-                self.goLive("La voiture répond : données en direct.")
-            } else {
-                self.afterHandshake()
+            guard self.planned else { self.afterHandshake(); return }
+            self.setupElm {                   // réglages refaits : l'adaptateur a pu les perdre
+                self.send("ATSH7E0", 1) { _ in
+                    for i in self.items.indices { self.items[i].last = .distantPast }
+                    self.lastExt = .distantPast
+                    self.audiPending = self.oil == nil || !self.target      // recherche peut-être coupée par le contact
+                    self.goLive("La voiture répond : données en direct.")
+                }
             }
         }
     }
@@ -853,11 +910,13 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         return out
     }
 
-    /// Réponse brute → messages (octets). Trames multiples (« 014 », « 0: … », « 1: … ») réassemblées, texte ignoré.
-    static func msgs(_ raw: String) -> [[UInt8]] {
+    /// Réponse brute → messages. Trames multiples (« 014 », « 0: … », « 1: … ») réassemblées, texte ignoré.
+    /// cut : message incomplet (longueur annoncée non atteinte).
+    static func messages(_ raw: String) -> [(b: [UInt8], cut: Bool)] {
         var out: [(n: Int, b: [UInt8])] = []
         var cur: Int?
-        for line in raw.uppercased().split(whereSeparator: { $0.isNewline || $0 == ">" }) {
+        let text = raw.uppercased().replacingOccurrences(of: "SEARCHING...", with: "\r")
+        for line in text.split(whereSeparator: { $0.isNewline || $0 == ">" }) {
             let l = line.trimmingCharacters(in: .whitespaces)
             if l.isEmpty { continue }
             if l.count == 3, l.allSatisfy({ $0.isHexDigit }), let n = Int(l, radix: 16) {
@@ -875,7 +934,28 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             if let b = hexBytes(l) { cur = nil; out.append((n: 0, b: b)); continue }
             cur = nil
         }
-        return out.map { $0.n > 0 ? Array($0.b.prefix($0.n)) : $0.b }
+        return out.map { $0.n > 0 ? (b: Array($0.b.prefix($0.n)), cut: $0.b.count < $0.n) : (b: $0.b, cut: false) }
+    }
+
+    static func msgs(_ raw: String) -> [[UInt8]] { messages(raw).map { $0.b } }
+
+    /// Vrai si « raw » répond à une autre commande que c : réponse d'avant, arrivée en retard (liaison ralentie).
+    static func isLate(_ c: String, _ raw: String) -> Bool {
+        let codes: [UInt8] = [0x41, 0x43, 0x44, 0x47, 0x49, 0x4A, 0x50, 0x59, 0x62, 0x7F]
+        let ms = msgs(raw).filter { b in b.first.map { codes.contains($0) } ?? false }
+        if c.hasPrefix("AT") { return !ms.isEmpty }                    // un réglage ne ramène jamais de réponse de la voiture
+        if ms.isEmpty { return flat(raw).uppercased() == "OK" }        // et inversement
+        guard let q = hexBytes(c.count % 2 == 1 ? String(c.dropLast()) : c), let s = q.first else { return false }
+        return !ms.contains { b in
+            if b[0] == 0x7F { return b.count > 1 && b[1] == s }
+            guard b[0] == s &+ 0x40 else { return false }
+            switch s {
+            case 0x01: return b.count > 1 && q.dropFirst().contains(b[1])
+            case 0x22: return b.count > 2 && q.count > 2 && b[1] == q[1] && b[2] == q[2]
+            case 0x09, 0x10, 0x19: return b.count > 1 && q.count > 1 && b[1] == q[1]
+            default: return true
+            }
+        }
     }
 
     /// Mode 01, une ou plusieurs valeurs par réponse : [PID : octets].
