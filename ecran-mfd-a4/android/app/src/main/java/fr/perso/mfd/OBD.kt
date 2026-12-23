@@ -68,6 +68,7 @@ object OBD {
     private var userStop = true
     private var session = 0      // change à chaque (re)connexion : ignore ce qui vient d'une ancienne liaison
     private var retries = 0
+    private var scanning = false
     private val found = ArrayList<BluetoothDevice>()
 
     private val SPP = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
@@ -96,24 +97,38 @@ object OBD {
             "wifi" -> connectWifi()
             "ble", "classic" -> {
                 val a = adapter ?: return
-                if (!a.isEnabled) { log("Bluetooth désactivé : activez-le pour la reconnexion automatique."); return }
+                if (!a.isEnabled) { log("Bluetooth éteint : connexion automatique dès qu'il sera activé."); return }
                 val mac = prefs.getString("mac", null) ?: return
                 connect(a.getRemoteDevice(mac), prefs.getString("type", null))
             }
         }
     }
 
+    /** Bluetooth activé (parfois bien après le lancement, au démarrage d'un boîtier) ou coupé dans les réglages Android. */
+    fun bluetoothChanged(on: Boolean) {
+        if (prefs.getString("type", null) == "wifi") return
+        if (!on) { if (isUp || isConnecting) { log("Bluetooth éteint."); lost() }; return }
+        if (isUp) return
+        if (userStop) autoConnect() else { retries = 0; connecting(); reopen(true) }
+    }
+
     fun startScan() {
         val a = adapter
         if (a == null || !a.isEnabled) { log("Activez le Bluetooth du boîtier / de la tablette."); return }
+        if (scanning) return
+        scanning = true
         found.clear()
-        a.bondedDevices?.forEach { if (looksLikeOBD(it.name)) found.add(it) }   // adaptateurs classiques déjà appairés
+        // Dernier adaptateur utilisé (invisible à la recherche s'il est déjà connecté) et adaptateurs classiques appairés.
+        val last = prefs.getString("mac", null)
+        if (last != null) found.add(a.getRemoteDevice(last))
+        a.bondedDevices?.forEach { if (it.address != last && looksLikeOBD(it.name)) found.add(it) }
         val sc = a.bluetoothLeScanner
         log("Recherche d'adaptateurs OBD (5 s)… Contact mis ?")
         try { sc?.startScan(scanCb) } catch (e: Exception) { log("Recherche impossible : ${e.message}") }
         main.postDelayed({
+            scanning = false
             try { sc?.stopScan(scanCb) } catch (_: Exception) {}
-            val likely = found.filter { looksLikeOBD(it.name) }
+            val likely = found.filter { looksLikeOBD(it.name) || it.address == last }
             val list = likely.ifEmpty { found.toList() }
             if (list.isEmpty()) log("Aucun adaptateur trouvé. Contact mis ? S'il est en Wi-Fi, utilisez le bouton Wi-Fi." +
                 if (Build.VERSION.SDK_INT < 31) " Android 11 et moins : la localisation doit aussi être activée." else "")
@@ -130,7 +145,7 @@ object OBD {
 
     /** type : "ble" / "classic" mémorisé (reconnexion), sinon déduit de l'appareil. */
     fun connect(d: BluetoothDevice, type: String? = null) {
-        close()
+        close(); isUp = false
         userStop = false; retries = 0
         device = d
         // Type DUAL ou CLASSIC déjà appairé : liaison série classique ; sinon Bluetooth LE.
@@ -144,7 +159,7 @@ object OBD {
     }
 
     fun connectWifi() {
-        close()
+        close(); isUp = false
         userStop = false; retries = 0
         prefs.edit().putString("type", "wifi").apply()
         name = "adaptateur Wi-Fi"
@@ -187,6 +202,8 @@ object OBD {
 
     private fun up() {
         isConnecting = false; isUp = true; retries = 0
+        // Échanges Bluetooth plus rapprochés : valeurs bien plus fluides (réglage « économie » d'Android sinon).
+        try { gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) } catch (_: Exception) {}
         log("Adaptateur connecté.")
         onLink?.invoke(true, name)
     }
@@ -196,7 +213,8 @@ object OBD {
         val wasUp = isUp
         close()
         isUp = false
-        if (userStop) { isConnecting = false; return }
+        isConnecting = !userStop
+        if (userStop) return
         if (wasUp || retries == 0) onLink?.invoke(false, "Adaptateur perdu : reconnexion automatique dès qu'il revient…")
         retries++
         val my = session

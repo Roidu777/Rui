@@ -13,10 +13,12 @@
   :root{
     --bg:#020604; --panel:#04110b; --grid:#0b2a1c; --off:#06251a;
     --g:#3dff9a; --g-dim:#1a7a4c; --g-glow:rgba(61,255,154,.55);
-    --amber:#ffb300; --red:#ff3b3b; --txt:#c8ffe2;
+    --amber:#ffb300; --red:#ff3b3b; --txt:#c8ffe2; --g-mid:#57b98a; --cold:#6cb8ff;
   }
-  *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;background:var(--bg);color:var(--txt);overflow:hidden;
+  *{box-sizing:border-box;margin:0;padding:0;touch-action:manipulation}   /* pas de zoom au double appui */
+  main{touch-action:pan-y pinch-zoom}                                     /* glisser de côté : réservé au changement de page */
+  [hidden]{display:none!important}
+  html,body{height:100%;background:var(--bg);color:var(--txt);overflow:hidden;overscroll-behavior:none;
     font-family:"DejaVu Sans Mono","Consolas","Menlo",monospace;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
   body{display:flex;flex-direction:column;
     padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -24,39 +26,43 @@
   body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:30;
     background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);transform:translateZ(0)}
   header{display:flex;align-items:center;justify-content:space-between;gap:2vw;padding:1.2vh 2vw;white-space:nowrap;
-    border-bottom:1px solid var(--grid);font-size:clamp(11px,2.2vh,20px);letter-spacing:.15em}
+    border-bottom:1px solid var(--grid);font-size:clamp(12px,3vh,22px);letter-spacing:.15em}
   header .brand{color:var(--g);text-shadow:0 0 8px var(--g-glow);overflow:hidden;text-overflow:ellipsis;min-width:0}
+  header .sm{display:none}
   header .status{display:flex;gap:1.5vw;align-items:center}
-  #src{cursor:pointer;border:1px solid var(--grid);border-radius:4px;padding:.25em .6em}
+  #src{position:relative;cursor:pointer;border:1px solid var(--g-dim);border-radius:4px;padding:.35em .7em}
+  #src::after{content:"";position:absolute;inset:-.9em -.7em}   /* zone à toucher plus large que le cadre */
   #volt.ko{color:var(--amber)}
   .dot{display:inline-block;width:.7em;height:.7em;border-radius:50%;background:var(--amber);margin-right:.4em;box-shadow:0 0 6px var(--amber)}
   .dot.on{background:var(--g);box-shadow:0 0 6px var(--g)}
   .dot.ko{background:var(--red);box-shadow:0 0 6px var(--red)}
   .dot.blink{animation:fade 1s steps(2) infinite}
   @keyframes fade{50%{opacity:.15}}
-  main{flex:1;display:none;padding:2vh 2vw;gap:2vw;min-height:0}
+  main{flex:1;display:none;padding:2vh 2vw;gap:2vh 2vw;min-height:0}
   main.active{display:grid}
   nav{display:flex;border-top:1px solid var(--grid)}
-  nav button{flex:1;background:none;border:none;border-right:1px solid var(--grid);color:var(--g-dim);
-    font:inherit;font-size:clamp(11px,2.4vh,22px);letter-spacing:.2em;padding:1.6vh 0;cursor:pointer}
+  nav button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;background:none;border:none;border-right:1px solid var(--grid);color:var(--g-mid);
+    font:inherit;font-size:clamp(12px,3vh,24px);letter-spacing:.2em;padding:0 .1em;min-height:clamp(42px,9vh,72px);cursor:pointer}
   nav button:last-child{border-right:none}
-  nav button{min-width:0;overflow:hidden;text-overflow:ellipsis}
   nav button.sel{color:var(--bg);background:var(--g);text-shadow:none}
 
   .card{background:var(--panel);border:1px solid var(--grid);border-radius:6px;padding:1.6vh 1.4vw;
-    display:flex;flex-direction:column;min-height:0;position:relative}
-  .label{font-size:clamp(10px,2vh,18px);color:var(--g-dim);letter-spacing:.2em}
-  .val{font-size:clamp(20px,7vh,72px);color:var(--g);text-shadow:0 0 12px var(--g-glow);line-height:1;font-variant-numeric:tabular-nums}
-  .unit{font-size:.35em;color:var(--g-dim);margin-left:.3em}
+    display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+  .label{font-size:clamp(12px,3vh,24px);color:var(--g-mid);letter-spacing:.16em}
+  .val{font-size:clamp(24px,7vh,72px);color:var(--g);text-shadow:0 0 12px var(--g-glow);line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .unit{font-size:.35em;color:var(--g-mid);margin-left:.3em}
+  .cold .val{color:var(--cold);text-shadow:0 0 12px var(--cold)}
   .warn .val{color:var(--amber);text-shadow:0 0 12px var(--amber)}
   .crit .val{color:var(--red);text-shadow:0 0 12px var(--red)}
-  .lrow{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;column-gap:.6em}
-  .mx{flex:none;margin-left:auto;font-size:clamp(9px,1.7vh,15px);color:var(--g-dim);letter-spacing:.1em;padding-top:.15em}
+  /* maximum : à droite, sur deux lignes, juste au-dessus de la barre */
+  .mx{position:absolute;right:1.4vw;bottom:calc(3.4vh + clamp(8px,3.4vh,26px));width:min-content;text-align:right;line-height:1.2;
+    font-size:clamp(11px,2.8vh,22px);color:var(--g-mid);letter-spacing:.05em}
 
   /* barres segmentées */
-  .bar{display:flex;gap:3px;height:2.4vh;margin-top:auto}
+  .bar{display:flex;gap:3px;height:clamp(8px,3.4vh,26px);margin-top:auto}
   .bar i{flex:1;background:var(--off);border-radius:1px}
   .bar i.l{background:var(--g);box-shadow:0 0 6px var(--g-glow)}
+  .bar i.l.c{background:var(--cold);box-shadow:0 0 6px var(--cold)}
   .bar i.l.a{background:var(--amber);box-shadow:0 0 6px var(--amber)}
   .bar i.l.r{background:var(--red);box-shadow:0 0 6px var(--red)}
 
@@ -64,13 +70,18 @@
   #p-mon{grid-template-columns:1.25fr 1fr 1fr;grid-template-rows:1fr 1fr}
   #p-mon .big{grid-row:1/3;cursor:pointer}
   #p-mon .card[data-k]{cursor:pointer}
+  #p-mon .card:not(.big) .val{font-size:clamp(28px,min(19vh,8.5vw),150px);margin:auto 0}   /* lisible d'un coup d'œil en conduisant */
+  /* Bouton de connexion rapide, sous les cases en mode démo */
+  #cta{grid-column:1/-1;min-height:clamp(42px,9vh,70px);padding:0 1em;font:inherit;font-size:clamp(14px,3.6vh,26px);letter-spacing:.08em;cursor:pointer;
+    color:var(--bg);background:var(--g);border:none;border-radius:6px;box-shadow:0 0 18px var(--g-glow)}
+  body.demo:not(.carplay) #p-mon .card:not(.big) .val{font-size:clamp(28px,min(13.5vh,8.5vw),110px)}
   svg{width:100%;height:100%;display:block}
 
   /* PAGE 2 : GRAPHE */
   #p-graph{grid-template-columns:1fr;grid-template-rows:auto 1fr}
   .tabs{display:flex;gap:1vw;flex-wrap:wrap}
-  .tabs button{background:none;border:1px solid var(--g-dim);color:var(--g-dim);font:inherit;
-    font-size:clamp(10px,2vh,18px);padding:.8vh 1.2vw;border-radius:4px;cursor:pointer;letter-spacing:.1em}
+  .tabs button{background:none;border:1px solid var(--g-dim);color:var(--g-mid);font:inherit;
+    font-size:clamp(12px,3vh,22px);padding:0 1.2vw;min-height:clamp(34px,8vh,60px);border-radius:4px;cursor:pointer;letter-spacing:.1em}
   .tabs button.sel{border-color:var(--g);color:var(--g);box-shadow:0 0 8px var(--g-glow) inset}
   canvas{width:100%;height:100%;display:block}
 
@@ -81,41 +92,47 @@
   .laps div{display:flex;justify-content:space-between;border-bottom:1px dashed var(--grid)}
   .laps .best{color:var(--g);text-shadow:0 0 6px var(--g-glow)}
   .btns{display:flex;gap:1vw;margin-top:auto}
-  .btns button{flex:1;padding:2vh 0;font:inherit;font-size:clamp(12px,2.6vh,24px);letter-spacing:.2em;
+  #lapNow{font-size:clamp(28px,min(20vh,11.5vw),160px)}
+  #spdRpm{font-size:clamp(22px,min(13vh,5.8vw),100px)}
+  .btns button{flex:1;min-width:0;min-height:clamp(46px,11vh,84px);font:inherit;font-size:clamp(14px,3.4vh,28px);letter-spacing:.14em;
     background:none;color:var(--g);border:1px solid var(--g);border-radius:4px;cursor:pointer}
   .btns button:active{background:var(--g);color:var(--bg)}
   .perf{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 1vw;font-size:clamp(12px,2.6vh,24px);margin-top:.8vh}
   .perf b{color:var(--g);font-size:1.5em;text-shadow:0 0 8px var(--g-glow);font-variant-numeric:tabular-nums}
-  .perf small{grid-column:1/3;color:var(--g-dim);font-size:.65em;min-height:1em}
-  #pfState{color:var(--g-dim);font-size:clamp(10px,1.9vh,17px);line-height:1.4;margin-top:auto;padding-top:.8vh}
+  .perf small{grid-column:1/3;color:var(--g-mid);font-size:.7em;min-height:1em}
+  #pfState{color:var(--g-mid);font-size:clamp(11px,2.5vh,20px);line-height:1.35;margin-top:auto;padding-top:.8vh}
 
   /* PAGES DIAG et RÉGLAGES */
   #p-set,#p-diag{grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto;-webkit-overflow-scrolling:touch}
-  #p-set .card,#p-diag .card{min-height:auto;gap:1.2vh;font-size:clamp(12px,2.4vh,22px)}
-  #p-set button,#p-diag button{font:inherit;padding:1.4vh 1vw;background:none;color:var(--g);border:1px solid var(--g);border-radius:4px;cursor:pointer;letter-spacing:.1em}
+  #p-set .card,#p-diag .card{min-height:auto;gap:1.4vh;font-size:clamp(13px,2.8vh,22px)}
+  .wide{grid-column:1/-1}
+  #p-set button,#p-diag button{font:inherit;padding:.5em;min-height:46px;background:none;color:var(--g);border:1px solid var(--g);border-radius:4px;cursor:pointer;letter-spacing:.05em}
   #p-set button.sel{background:var(--g);color:var(--bg)}
   #p-diag button.danger{color:var(--red);border-color:var(--red)}
-  #p-set p,#p-diag p{color:var(--g-dim);font-size:.8em;line-height:1.5}
-  .row2{display:flex;gap:1vw} .row2 button{flex:1}
+  #p-diag button.main{color:var(--bg);background:var(--g)}
+  #p-set p,#p-diag p{color:var(--g-mid);font-size:.88em;line-height:1.5}
+  .row2{display:flex;gap:1vw} .row2 button{flex:1;min-width:0}
   .mil{display:flex;align-items:center;gap:1vw;font-size:1.1em}
   .mil i{width:1.4em;height:1.4em;border-radius:50%;background:var(--off);border:1px solid var(--g-dim)}
   .mil.on i{background:var(--amber);box-shadow:0 0 10px var(--amber);border-color:var(--amber)}
   .mil.off i{background:var(--g);box-shadow:0 0 8px var(--g-glow)}
   .dtc{border:1px solid var(--grid);border-left:4px solid var(--amber);border-radius:4px;padding:1vh 1vw;font-size:.9em;line-height:1.4;margin-top:.6vh}
-  .dtc b{color:var(--amber);margin-right:.6em} .dtc small{color:var(--g-dim);display:block}
+  .dtc b{color:var(--amber);margin-right:.6em} .dtc small{color:var(--g-mid);display:block}
   .dtc.pend{border-left-color:var(--g-dim)} .dtc.perm{border-left-color:var(--red)}
-  .mod{font-size:.85em;margin-top:1vh;color:var(--g-dim)} .mod b{color:var(--txt);font-weight:normal} .mod.ok b{color:var(--g)} .mod.ko b{color:var(--amber)}
+  .mod{font-size:.9em;margin-top:1vh;color:var(--g-mid)} .mod b{color:var(--txt);font-weight:normal} .mod.ok b{color:var(--g)} .mod.ko b{color:var(--amber)}
   .kv{display:grid;grid-template-columns:1fr auto;gap:.5vh 1vw;font-size:.85em}
-  .kv span:nth-child(odd){color:var(--g-dim)} .kv .ok{color:var(--g)} .kv .ko{color:var(--amber)}
+  .kv span:nth-child(odd){color:var(--g-mid)} .kv .ok{color:var(--g)} .kv .ko{color:var(--amber)}
   #obdMsg{border:1px solid var(--amber);color:var(--amber);border-radius:4px;padding:1.2vh 1vw;font-size:.85em;line-height:1.5}
   #obdMsg.ok{border-color:var(--g);color:var(--g)}
   #log{font-size:.7em;color:var(--txt);white-space:pre-wrap;max-height:22vh;overflow:auto;-webkit-user-select:text;user-select:text}
-  .th{display:grid;grid-template-columns:1fr 5em 5em;gap:.8vw;align-items:center}
-  .th input{width:100%;font:inherit;background:var(--bg);color:var(--g);border:1px solid var(--g-dim);border-radius:4px;padding:.8vh .5vw;text-align:center}
+  .th{display:grid;grid-template-columns:1fr minmax(80px,5em) minmax(80px,5em);gap:.8vw;align-items:center}
+  input,textarea{-webkit-user-select:text;user-select:text}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield} input::-webkit-inner-spin-button{display:none}
+  .th input{width:100%;font:inherit;font-size:max(16px,1em);min-height:40px;background:var(--bg);color:var(--g);border:1px solid var(--g-dim);border-radius:4px;padding:.4em 4px;text-align:center}
   .th .a{color:var(--amber)} .th .r{color:var(--red)}
   .oilres{display:flex;flex-direction:column;gap:.8vh;font-size:.85em}
   .oilres button{text-align:left}
-  #repText{width:100%;min-height:24vh;font:inherit;font-size:.65em;background:var(--bg);color:var(--txt);border:1px solid var(--g-dim);
+  #repText{width:100%;min-height:24vh;font:inherit;font-size:16px;background:var(--bg);color:var(--txt);border:1px solid var(--g-dim);
     border-radius:4px;padding:1vh;-webkit-user-select:text;user-select:text}
 
   /* Bandeau d'alerte température */
@@ -133,33 +150,51 @@
   #shift{display:none;position:fixed;inset:0;z-index:25;pointer-events:none;box-shadow:inset 0 0 0 1.2vh var(--red),inset 0 0 8vh var(--red)}
   body.shift #shift{display:block;animation:fade .14s steps(2) infinite}
 
+  /* Fenêtre de message (confirm() et alert() ne s'affichent pas dans les apps Android et iPhone) */
+  #dlg{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:4vw;background:rgba(0,0,0,.75)}
+  #dlg .box{max-width:36em;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:1em;padding:1.2em;font-size:clamp(14px,3vh,22px);
+    background:var(--panel);border:1px solid var(--g);border-radius:8px;box-shadow:0 0 40px var(--g-glow)}
+  #dlg p{white-space:pre-line;line-height:1.45}
+  #dlg button{flex:1;min-height:50px;font:inherit;letter-spacing:.06em;color:var(--g);background:none;border:1px solid var(--g);border-radius:5px;cursor:pointer}
+  #dlg #dlgOk{color:var(--bg);background:var(--g)}
+
   /* Mode CarPlay : pas de barre de navigation tactile (pilotée par les boutons CarPlay) */
-  body.carplay nav{display:none}
+  body.carplay nav,body.carplay #cta{display:none}
   body.carplay header{padding:.6vh 2vw}
 
   @media (max-aspect-ratio:4/3){
     #p-mon{grid-template-columns:1fr 1fr;grid-template-rows:1.4fr 1fr 1fr}
     #p-mon .big{grid-column:1/3;grid-row:auto}
     #p-lap,#p-set,#p-diag{grid-template-columns:1fr}
-    #p-lap{grid-template-rows:auto auto auto;overflow-y:auto}
+    #p-lap{grid-template-rows:auto auto auto;overflow-y:auto} #p-lap .card{min-height:auto}
     #p-lap .lapmain{grid-row:auto}
-    header .brand{font-size:.8em}
-    nav button{font-size:clamp(9px,2.8vw,16px);letter-spacing:.04em}
-    .label{letter-spacing:.1em;font-size:clamp(10px,3.6vw,18px)}
-    .lrow{flex-direction:column;align-items:stretch}          /* titre puis « MAX » en dessous : valeurs alignées */
-    .mx{margin-left:0;min-height:1.3em}
-    #p-mon .card:not(.big) .val{margin:auto 0}
+    #p-set .card,#p-diag .card{font-size:clamp(13px,min(2.8vh,3.9vw),24px)} .row2{gap:2vw}
+    header{font-size:clamp(12px,3.5vw,20px);padding:1.2vh 3vw}
+    header .lg{display:none} header .sm{display:inline}
+    header .status{gap:3vw}
+    main{padding:1.4vh 3vw;gap:1.4vh 2.4vw}
+    .card{padding:1.2vh 2.6vw}
+    nav button{font-size:clamp(9px,3.2vw,18px);letter-spacing:.02em;min-height:clamp(50px,7vh,72px)}
+    .label{letter-spacing:.08em;font-size:clamp(11px,3.5vw,20px)}
+    .tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:1vh 2vw} .tabs button{padding:0;font-size:clamp(11px,3.4vw,20px);letter-spacing:.04em;min-height:42px}
+    #lapNow{font-size:min(15vh,19vw)} #spdRpm{font-size:min(9vh,10.5vw)}
+    #p-mon .card:not(.big) .val{font-size:min(11vh,16.5vw)}
+    body.demo:not(.carplay) #p-mon .card:not(.big) .val{font-size:min(8.5vh,16.5vw)}
+    #cta{min-height:48px;font-size:clamp(13px,3.9vw,24px)}
+    .mx{position:static;width:auto;text-align:left;min-height:1.2em;font-size:clamp(11px,3vw,18px)}   /* sous le titre */
   }
 </style>
 </head>
 <body class="demo">
 <header>
-  <span class="brand">MULTI FUNCTION DISPLAY</span>
+  <span class="brand"><span class="lg">MULTI FUNCTION DISPLAY</span><span class="sm">MFD</span></span>
   <span class="status"><span id="src"><span class="dot"></span>DÉMO</span><span id="volt"></span><span id="clock">--:--</span></span>
 </header>
 <div id="alert"></div>
 <div id="wm">DÉMO</div>
 <div id="shift"></div>
+<div id="dlg" hidden><div class="box" role="alertdialog" aria-modal="true" aria-labelledby="dlgMsg"><p id="dlgMsg"></p>
+  <div class="row2"><button id="dlgNo"></button><button id="dlgOk"></button></div></div></div>
 
 <!-- PAGE 1 : MONITEUR -->
 <main id="p-mon" class="active">
@@ -171,6 +206,7 @@
   <div class="card" data-k="water"><span class="label">TEMP. EAU</span><span class="val">--<span class="unit">°C</span></span><div class="bar"></div></div>
   <div class="card" data-k="thr"><span class="label">PAPILLON</span><span class="val">--<span class="unit">%</span></span><div class="bar"></div></div>
   <div class="card" data-k="iat"><span class="label">TEMP. ADMISSION</span><span class="val">--<span class="unit">°C</span></span><div class="bar"></div></div>
+  <button id="cta" hidden></button>
 </main>
 
 <!-- PAGE 2 : GRAPHE -->
@@ -181,6 +217,7 @@
     <button data-g="thr">PAPILLON</button>
     <button data-g="water">EAU</button>
     <button data-g="oil" hidden>HUILE</button>
+    <button data-g="iat">ADMISSION</button>
   </div>
   <div class="card"><canvas id="graph"></canvas></div>
 </main>
@@ -189,7 +226,7 @@
 <main id="p-lap">
   <div class="card lapmain">
     <span class="label">CHRONO</span>
-    <span class="val" id="lapNow" style="font-size:clamp(28px,14vh,150px)">0:00.00</span>
+    <span class="val" id="lapNow">0:00.00</span>
     <span class="label" style="margin-top:2vh">VITESSE / RÉGIME</span>
     <span class="val" id="spdRpm">--<span class="unit">km/h</span> --<span class="unit">tr/min</span></span>
     <div class="btns"><button id="bStart">START</button><button id="bLap">TOUR</button><button id="bReset">RAZ</button></div>
@@ -205,6 +242,13 @@
 
 <!-- PAGE DIAG : DIAGNOSTIC -->
 <main id="p-diag">
+  <div class="card wide">
+    <span class="label">TEST COMPLET</span>
+    <p>Un seul bouton pour tout vérifier : huile, boost demandé, codes défaut, valeurs Audi et tous les calculateurs. À la fin, un rapport est prêt à être envoyé. Lecture seule, voiture à l'arrêt, contact mis : environ 1 minute.</p>
+    <button id="bTest" class="main">LANCER LE TEST COMPLET</button>
+    <div class="bar" id="testBar" hidden></div>
+    <p id="testMsg" hidden></p>
+  </div>
   <div class="card">
     <span class="label">CODES DÉFAUT OBD (MOTEUR / BOÎTE)</span>
     <div class="mil" id="milState"><i></i><span>Voyant moteur : —</span></div>
@@ -229,7 +273,7 @@
     <button id="bAudiRead">LIRE LES VALEURS AUDI</button>
     <div class="kv" id="audiVals"><span>Cliquetis, boost demandé, wastegate…</span><span></span></div>
     <span class="label" style="margin-top:1vh">RAPPORT TECHNIQUE</span>
-    <p>Un souci de connexion ou une valeur bizarre ? Copiez le rapport et collez-le dans la conversation avec Claude.</p>
+    <p>Un souci de connexion ou une valeur bizarre ? Copiez le rapport et collez-le dans la conversation avec Claude. Il ne contient pas le numéro VIN.</p>
     <div class="row2"><button id="bReport">COPIER LE RAPPORT</button><button id="bShare" hidden>PARTAGER</button></div>
     <p id="repMsg"></p>
     <textarea id="repText" hidden readonly></textarea>
@@ -267,7 +311,9 @@
     <div class="th"><span>Eau</span><input id="th-water-0" type="number" inputmode="numeric"><input id="th-water-1" type="number" inputmode="numeric"></div>
     <div class="th"><span>Huile</span><input id="th-oil-0" type="number" inputmode="numeric"><input id="th-oil-1" type="number" inputmode="numeric"></div>
     <div class="th"><span>Admission</span><input id="th-iat-0" type="number" inputmode="numeric"><input id="th-iat-1" type="number" inputmode="numeric"></div>
+    <button id="bVoice">ANNONCE VOCALE : NON</button>
     <button id="bAlertTest">TESTER L'ALERTE (SON)</button>
+    <p>Rien entendu ? Désactivez le mode silencieux du téléphone et montez le volume.</p>
     <button id="bAlertReset">SEUILS PAR DÉFAUT</button>
   </div>
   <div class="card">
@@ -276,6 +322,8 @@
     <div class="th"><span>Témoin de passage de rapport (tr/min, 0 = éteint)</span><input id="shiftRpm" type="number" inputmode="numeric" placeholder="0"><span></span></div>
     <button id="bPeakReset">REMETTRE LES MAXIMUMS À ZÉRO</button>
     <button id="bFull">PLEIN ÉCRAN</button>
+    <p id="awake"></p>
+    <p>Glissez le doigt vers la gauche ou la droite pour changer de page. En <b style="color:var(--cold)">bleu</b> : eau ou huile sous 70 °C, moteur encore froid.</p>
     <p>Boost affiché jusqu'à 1,5 bar (le 2.0 TFSI d'origine plafonne vers 1,2–1,4 bar). ▲ blanc sur la jauge = boost demandé par le calculateur, ▼ orange = pic. Touchez une case ou la jauge pour remettre son maximum à zéro.</p>
     <p id="ver"></p>
   </div>
@@ -291,7 +339,7 @@
 
 <script>
 "use strict";
-const VERSION='2.0 · 4 décembre 2026';
+const VERSION='2.1 · 22 décembre 2026';
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fin=Number.isFinite;
@@ -306,36 +354,53 @@ const store={   // localStorage peut être indisponible (navigation privée) : o
 // ================================================================ Valeurs
 // S : dernières valeurs reçues, D : valeurs affichées (lissées). NaN = inconnue, affichée « -- ».
 const KEYS=['boost','rpm','speed','load','water','thr','iat','oil','target','volt'];
-const S={}, D={}, MAX={};
-KEYS.forEach(k=>{ S[k]=NaN; D[k]=NaN; MAX[k]=-Infinity; });
+const S={}, D={}, MAX={}, AGE={};
+KEYS.forEach(k=>{ S[k]=NaN; D[k]=NaN; MAX[k]=-Infinity; AGE[k]=0; });
+function put(k,v){ S[k]=v; AGE[k]=performance.now(); }
+// Durée de vie d'une valeur (ms) : si le calculateur cesse de la donner, on affiche « -- » plutôt qu'une valeur figée.
+const LIFE={boost:5000, rpm:5000, thr:5000, speed:5000};
+function dropOld(){ const now=performance.now(); for(const k of KEYS) if(fin(S[k]) && now-AGE[k]>(LIFE[k]||15000)) S[k]=NaN; }
 // Temps de lissage (s) : court pour ce qui bouge vite, long pour les températures.
 const TAU={boost:.12, rpm:.12, thr:.08, load:.15, speed:.3, water:1, iat:1, oil:1, target:.25};
 const CFG={ // min, max, seuil orange, seuil rouge
   load:[0,100,999,999], oil:[40,150,125,135], water:[40,130,110,118], thr:[0,100,999,999], iat:[0,80,60,70]
 };
-const HIST={boost:[],rpm:[],thr:[],water:[],oil:[],target:[]}, HMAX=300;   // 30 s à 10 points/s
+const COLD={water:70, oil:70};   // en dessous : affiché en bleu, moteur à ménager
+const HIST={boost:[],rpm:[],thr:[],water:[],oil:[],iat:[],target:[]}, HMAX=300;   // 30 s à 10 points/s
 // Température d'huile Audi (« mode 22 » sur le calculateur moteur), trouvée automatiquement ou par la recherche.
 const OIL_KEY='mfd.huileAudi';
-let oilCfg=store.get(OIL_KEY,null);
+let oilCfg=store.get(OIL_KEY,null), noOil=!!store.get('mfd.sansHuile',false);   // noOil : « charge moteur » choisie à la main
 function resetPeaks(){ KEYS.forEach(k=>MAX[k]=-Infinity); }
 
 // ================================================================ Couleurs
 const THEMES={
-  vert: {g:'#3dff9a',dim:'#1a7a4c',off:'#06251a',bg:'#020604',panel:'#04110b',grid:'#0b2a1c',txt:'#c8ffe2',glow:'rgba(61,255,154,.55)',warn:'#ffb300',crit:'#ff3b3b'},
-  rouge:{g:'#ff4436',dim:'#8f2620',off:'#2a0a08',bg:'#060202',panel:'#130605',grid:'#2f0f0d',txt:'#ffd9d4',glow:'rgba(255,68,54,.55)',warn:'#ffd23d',crit:'#ffffff'},
-  ambre:{g:'#ffb21e',dim:'#8c5f0e',off:'#2a1c04',bg:'#060400',panel:'#130d03',grid:'#2f2108',txt:'#ffe6bf',glow:'rgba(255,178,30,.55)',warn:'#ff6a1a',crit:'#ff1f1f'},
-  bleu: {g:'#3dd5ff',dim:'#1d6f8c',off:'#06212a',bg:'#020406',panel:'#041119',grid:'#0b2633',txt:'#d0f4ff',glow:'rgba(61,213,255,.55)',warn:'#ffb300',crit:'#ff3b3b'},
+  vert: {g:'#3dff9a',dim:'#1a7a4c',off:'#06251a',bg:'#020604',panel:'#04110b',grid:'#0b2a1c',txt:'#c8ffe2',mid:'#57b98a',cold:'#6cb8ff',glow:'rgba(61,255,154,.55)',warn:'#ffb300',crit:'#ff3b3b'},
+  rouge:{g:'#ff4436',dim:'#8f2620',off:'#2a0a08',bg:'#060202',panel:'#130605',grid:'#2f0f0d',txt:'#ffd9d4',mid:'#d9756b',cold:'#7cc0ff',glow:'rgba(255,68,54,.55)',warn:'#ffd23d',crit:'#ffffff'},
+  ambre:{g:'#ffb21e',dim:'#8c5f0e',off:'#2a1c04',bg:'#060400',panel:'#130d03',grid:'#2f2108',txt:'#ffe6bf',mid:'#c9943c',cold:'#7cc0ff',glow:'rgba(255,178,30,.55)',warn:'#ff6a1a',crit:'#ff1f1f'},
+  bleu: {g:'#3dd5ff',dim:'#1d6f8c',off:'#06212a',bg:'#020406',panel:'#041119',grid:'#0b2633',txt:'#d0f4ff',mid:'#56aeca',cold:'#a9a4ff',glow:'rgba(61,213,255,.55)',warn:'#ffb300',crit:'#ff3b3b'},
 };
 let C=THEMES.vert, themeName='vert';
 function applyTheme(n){
   themeName=THEMES[n]?n:'vert'; C=THEMES[themeName]; store.set('mfd.theme',themeName);
   const st=document.documentElement.style;
   for(const [k,v] of Object.entries({'--g':C.g,'--g-dim':C.dim,'--off':C.off,'--bg':C.bg,'--panel':C.panel,'--grid':C.grid,
-    '--txt':C.txt,'--g-glow':C.glow,'--amber':C.warn,'--red':C.crit})) st.setProperty(k,v);
+    '--txt':C.txt,'--g-mid':C.mid,'--cold':C.cold,'--g-glow':C.glow,'--amber':C.warn,'--red':C.crit})) st.setProperty(k,v);
   const m=document.querySelector('meta[name=theme-color]'); if(m) m.content=C.bg;
   document.querySelectorAll('#themes button').forEach(b=>b.classList.toggle('sel',b.dataset.t===themeName));
-  themeGauge();
+  themeGauge(); gDirty=true;
 }
+
+// ================================================================ Fenêtre de message
+// ask('Texte','OUI','NON') → vrai si « OUI ». Intégrée à la page : confirm() et alert() ne s'affichent pas dans une app Android
+// ou iPhone qui ne les gère pas (confirm() y répond toujours « non »).
+let dlgEnd=null;
+function ask(msg,ok='OK',no=''){
+  if(dlgEnd) dlgEnd(false);
+  $('dlgMsg').textContent=msg; $('dlgOk').textContent=ok; $('dlgNo').textContent=no; $('dlgNo').hidden=!no; $('dlg').hidden=false;
+  return new Promise(r=>{ dlgEnd=v=>{ dlgEnd=null; $('dlg').hidden=true; r(v); }; });
+}
+$('dlg').onclick=e=>{ if(!dlgEnd) return; if(e.target===$('dlgOk')) dlgEnd(true); else if(e.target===$('dlgNo')||e.target===$('dlg')) dlgEnd(false); };
+addEventListener('keydown',e=>{ if(dlgEnd && e.key==='Escape') dlgEnd(false); });
 
 // ================================================================ Navigation
 const nav=$('nav');
@@ -345,13 +410,22 @@ function showPage(id){
   resizeGraph(); if(typeof render==='function') render(performance.now());
 }
 nav.onclick=e=>{ const b=e.target.closest('button'); if(b) showPage(b.dataset.p); };
+const onPage=id=>$(id).classList.contains('active');
+// Glisser le doigt vers la gauche / la droite : page suivante / précédente.
+let sw=null;
+addEventListener('touchstart',e=>{ const t=e.touches[0];
+  sw=e.touches.length===1 && !e.target.closest('input,textarea,#dlg') ? {x:t.clientX,y:t.clientY,t:performance.now()} : null; },{passive:true});
+addEventListener('touchend',e=>{ if(!sw) return;
+  const t=e.changedTouches[0], dx=t.clientX-sw.x, dy=t.clientY-sw.y, quick=performance.now()-sw.t<800; sw=null;
+  if(!quick || Math.abs(dx)<60 || Math.abs(dy)>Math.abs(dx)*.5) return;
+  const ids=[...nav.querySelectorAll('button')].map(b=>b.dataset.p), to=ids[ids.findIndex(onPage)+(dx<0?1:-1)];
+  if(to) showPage(to); },{passive:true});
 
 // ================================================================ Cases à barres segmentées
 const CARDS={};
 document.querySelectorAll('.card[data-k]').forEach(c=>{
   const bar=c.querySelector('.bar'); for(let i=0;i<20;i++) bar.appendChild(document.createElement('i'));
-  const lab=c.querySelector('.label'), row=document.createElement('div'), mx=document.createElement('small');
-  row.className='lrow'; mx.className='mx'; lab.replaceWith(row); row.append(lab,mx);   // titre + maximum sur la même ligne
+  const lab=c.querySelector('.label'), mx=document.createElement('small'); mx.className='mx'; lab.after(mx);
   CARDS[c.dataset.k]={c, txt:c.querySelector('.val').firstChild, unit:c.querySelector('.unit'), lab,
     segs:[...bar.children], mx, last:null, lastMx:null};
   c.onclick=()=>{ MAX[c.dataset.k==='load'?CARD4:c.dataset.k]=-Infinity; };   // toucher = remise à zéro du maximum
@@ -365,8 +439,9 @@ function applyCard4(){
   o.unit.textContent=oilCfg?'°C':'%';
   document.querySelector('#gtabs [data-g=oil]').hidden=!oilCfg;
   if(!oilCfg && gKey==='oil') selectGraph('boost');
-  $('oilState').textContent = !oilCfg
-    ? 'Pas encore trouvée : la 4e case affiche la charge moteur. Elle est cherchée automatiquement à chaque connexion (adresses Simos 18 connues).'
+  $('oilState').textContent = !oilCfg && noOil
+    ? 'La 4e case affiche la charge moteur, comme demandé. Pour revoir l\'huile : lancez la recherche ou le test complet (onglet DIAG).'
+    : !oilCfg ? 'Pas encore trouvée : la 4e case affiche la charge moteur. Elle est cherchée automatiquement à chaque connexion (adresses Simos 18 connues).'
     : oilCfg.did==='app' ? 'Lue par l\'application iPhone.'
     : '✓ Affichée dans la 4e case (adresse '+oilCfg.did+(oilCfg.ext?', session de diagnostic étendue':'')+(oilCfg.auto?', trouvée automatiquement':', choisie à la main')+').';
 }
@@ -375,15 +450,15 @@ function setCard(slot,k){
   const o=CARDS[slot], [mn,mx,w,r]=CFG[k], v=D[k], ok=fin(v);
   const shown=ok?String(Math.round(v)):'--';
   const n=ok?Math.round(clamp01((v-mn)/(mx-mn))*20):0;
-  const lvl=!ok?0:v>=r?2:v>=w?1:0;
+  const lvl=!ok?0:v>=r?2:v>=w?1:v<COLD[k]?-1:0;
   const key=shown+'|'+n+'|'+lvl;
   if(key!==o.last){
     o.last=key; o.txt.nodeValue=shown;
-    o.c.classList.toggle('warn',lvl===1); o.c.classList.toggle('crit',lvl===2);
+    o.c.classList.toggle('warn',lvl===1); o.c.classList.toggle('crit',lvl===2); o.c.classList.toggle('cold',lvl===-1);
     o.segs.forEach((sg,i)=>{ const sv=mn+(i+1)/20*(mx-mn);
-      const cl=i<n?'l'+(sv>=r?' r':sv>=w?' a':''):''; if(sg.className!==cl) sg.className=cl; });
+      const cl=i<n?'l'+(lvl===-1?' c':sv>=r?' r':sv>=w?' a':''):''; if(sg.className!==cl) sg.className=cl; });
   }
-  const m=SHOWMAX[k] && fin(MAX[k]) ? 'MAX '+Math.round(MAX[k]) : '';
+  const m=lvl===-1 ? 'FROID' : SHOWMAX[k] && fin(MAX[k]) ? 'MAX '+Math.round(MAX[k]) : '';
   if(m!==o.lastMx){ o.lastMx=m; o.mx.textContent=m; }
 }
 
@@ -410,7 +485,7 @@ const tgMark=svgEl('path',{visibility:'hidden'}), pkMark=svgEl('path',{visibilit
 const segFill=new Array(SEG).fill('');
 let lastB='', lastPk='', lastTg='';
 function themeGauge(){
-  ticks.forEach(t=>t.setAttribute('fill',C.dim)); bUnit.setAttribute('fill',C.dim); pkTxt.setAttribute('fill',C.dim);
+  for(const t of [...ticks,bUnit,pkTxt]) t.setAttribute('fill',C.mid);
   tgTxt.setAttribute('fill',C.txt); tgMark.setAttribute('fill',C.txt); pkMark.setAttribute('fill',C.warn);
   bTxt.setAttribute('fill',C.g); bTxt.style.filter=`drop-shadow(0 0 6px ${C.glow})`;
   segFill.fill(''); lastB=lastPk=lastTg='';
@@ -439,48 +514,58 @@ function drawBoost(){
 $('boostCard').onclick=()=>{ MAX.boost=-Infinity; };
 
 // ================================================================ Graphe
+// Redessiné seulement quand un point arrive (10 fois par seconde) : moins de travail pour le téléphone.
 const cv=$('graph'), ctx=cv.getContext('2d');
-let gKey='boost';
-const GR={boost:[-1,1.5,'bar',1], rpm:[0,7000,'tr/min',0], thr:[0,100,'%',0], water:[40,130,'°C',0], oil:[40,150,'°C',0]};
-function selectGraph(k){ gKey=k; document.querySelectorAll('#gtabs button').forEach(x=>x.classList.toggle('sel',x.dataset.g===k)); }
+let gKey='boost', gDirty=true;
+const GR={boost:[-1,1.5,'bar',1], rpm:[0,7000,'tr/min',0], thr:[0,100,'%',0], water:[40,130,'°C',0], oil:[40,150,'°C',0], iat:[0,80,'°C',0]};
+function selectGraph(k){ gKey=k; gDirty=true; document.querySelectorAll('#gtabs button').forEach(x=>x.classList.toggle('sel',x.dataset.g===k)); }
 $('gtabs').onclick=e=>{ const b=e.target.closest('button'); if(b) selectGraph(b.dataset.g); };
-function resizeGraph(){ const r=cv.getBoundingClientRect(), d=devicePixelRatio||1;
+function resizeGraph(){ const r=cv.getBoundingClientRect(), d=devicePixelRatio||1; gDirty=true;
   cv.width=Math.max(1,Math.round(r.width*d)); cv.height=Math.max(1,Math.round(r.height*d)); }
 addEventListener('resize',resizeGraph);
-function trace(d,mn,mx,W,H){   // les trous (valeur inconnue) coupent la courbe
-  ctx.beginPath(); let pen=false;
+function trace(d,mn,mx,L,W,T,H){   // le point le plus récent est à droite ; une valeur inconnue coupe la courbe
+  ctx.beginPath(); let pen=false; const o=HMAX-d.length;
   d.forEach((v,i)=>{ if(!fin(v)){ pen=false; return; }
-    const x=W*i/(HMAX-1), y=H-clamp01((v-mn)/(mx-mn))*H; pen?ctx.lineTo(x,y):ctx.moveTo(x,y); pen=true; });
+    const x=L+(W-L)*(o+i)/(HMAX-1), y=H-clamp01((v-mn)/(mx-mn))*(H-T); pen?ctx.lineTo(x,y):ctx.moveTo(x,y); pen=true; });
 }
 function drawGraph(){
-  const W=cv.width, H=cv.height, [mn,mx,u,dec]=GR[gKey], sc=devicePixelRatio||1;
+  if(!gDirty) return; gDirty=false;
+  const W=cv.width, H=cv.height, [mn,mx,u,dec]=GR[gKey], sc=devicePixelRatio||1, big=Math.max(22*sc,Math.min(H*.17,W*.09,64*sc));
+  const fs=Math.max(12*sc,Math.min(H*.05,18*sc)), L=fs*3.4, T=Math.max(big*1.25,fs*2.9), val=(v,d)=>fin(v)?v.toFixed(d):'--';
   ctx.clearRect(0,0,W,H);
-  ctx.strokeStyle=C.grid; ctx.lineWidth=1; ctx.fillStyle=C.dim; ctx.font=`${12*sc}px monospace`;
-  for(let i=0;i<=5;i++){ const y=H-H*i/5; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke();
-    ctx.fillText((mn+(mx-mn)*i/5).toFixed(dec)+' '+u, 6*sc, Math.max(14*sc,y-4*sc)); }
-  ctx.textAlign='right'; ctx.fillText('← 30 s', W-6*sc, H-6*sc); ctx.textAlign='left';
+  ctx.strokeStyle=C.grid; ctx.lineWidth=sc; ctx.fillStyle=C.mid; ctx.font=`${fs}px monospace`; ctx.textAlign='right';
+  for(let i=0;i<=5;i++){ const y=H-1-(H-T-1)*i/5; ctx.beginPath(); ctx.moveTo(L,y); ctx.lineTo(W,y); ctx.stroke();
+    ctx.fillText((mn+(mx-mn)*i/5).toFixed(dec), L-fs*.5, Math.min(H-2,y+fs*.35)); }
   if(gKey==='boost' && HIST.target.some(fin)){   // boost demandé par le calculateur, en pointillé
-    trace(HIST.target,mn,mx,W,H); ctx.setLineDash([6*sc,6*sc]); ctx.strokeStyle=C.txt; ctx.lineWidth=1.5*sc; ctx.stroke(); ctx.setLineDash([]); }
-  trace(HIST[gKey],mn,mx,W,H);
-  ctx.strokeStyle=C.g; ctx.lineWidth=2.5*sc; ctx.shadowColor=C.g; ctx.shadowBlur=10*sc; ctx.stroke(); ctx.shadowBlur=0;
+    trace(HIST.target,mn,mx,L,W,T,H); ctx.setLineDash([6*sc,6*sc]); ctx.strokeStyle=C.txt; ctx.lineWidth=1.5*sc; ctx.stroke(); ctx.setLineDash([]); }
+  trace(HIST[gKey],mn,mx,L,W,T,H);
+  ctx.strokeStyle=C.g; ctx.lineWidth=2.5*sc; ctx.shadowColor=C.g; ctx.shadowBlur=8*sc; ctx.stroke(); ctx.shadowBlur=0;
+  // En haut : valeur actuelle en grand, mini et maxi des 30 dernières secondes.
+  const h=HIST[gKey].filter(fin), d=gKey==='boost'?2:0;
+  ctx.fillStyle=C.g; ctx.font=`${big}px monospace`; ctx.fillText(val(S[gKey],d), W-fs*(u.length*.62+.8), big*.86);
+  ctx.fillStyle=C.mid; ctx.font=`${fs}px monospace`; ctx.fillText(u, W, big*.86);
+  ctx.textAlign='left'; ctx.fillText('-30 s', L+fs*.3, H-fs*.4);
+  if(h.length){ ctx.fillText('MAX '+val(Math.max(...h),d), 0, fs); ctx.fillText('MIN '+val(Math.min(...h),d), 0, fs*2.2); }
 }
 
 // ================================================================ Chrono
 let run=false, lapStart=0, laps=[];
 const lapEl=$('lapNow');
 const fmt=ms=>{ const m=Math.floor(ms/60000), s=(ms%60000)/1000; return m+':'+s.toFixed(2).padStart(5,'0'); };
-function chronoStart(){ if(run){ run=false; } else { run=true; lapStart=performance.now(); } }
+function setRun(v){ run=v; $('bStart').textContent=v?'STOP':'START'; }
+function chronoStart(){ if(run) setRun(false); else { setRun(true); lapStart=performance.now(); } }
 function chronoLap(){ if(!run) return; const n=performance.now(); laps.push(n-lapStart); lapStart=n; drawLaps(); }
-function chronoReset(){ run=false; laps=[]; lapStart=performance.now(); lapEl.textContent='0:00.00'; drawLaps(); }
+function chronoReset(){ setRun(false); laps=[]; lapStart=performance.now(); lapEl.textContent='0:00.00'; drawLaps(); }
 $('bStart').onclick=chronoStart; $('bLap').onclick=chronoLap; $('bReset').onclick=chronoReset;
 function drawLaps(){ const best=Math.min(...laps);
   $('laps').innerHTML=laps.map((l,i)=>`<div class="${l===best?'best':''}"><span>T${i+1}</span><span>${fmt(l)}</span></div>`).reverse().join(''); }
 
 // ---------- Accélérations : 0-100 km/h départ arrêté et reprise 80-120 km/h, avec la vitesse OBD ----------
-// Les instants de passage sont interpolés entre deux mesures (précision ~1/20 s à 10 mesures/s).
+// Les instants de passage sont interpolés entre deux mesures. Sur la page CHRONO, la vitesse est lue en priorité.
+// Si les mesures sont trop espacées au départ, le temps est affiché avec « ≈ » et ne compte pas comme record.
 const PERF=[{nom:'0-100 km/h',a:0,b:100},{nom:'80-120 km/h',a:80,b:120}];
 let perfBest=store.get('mfd.perf',[null,null]);
-const pf={pv:NaN, pt:0, runs:[null,null], last:[null,null]};
+const pf={pv:NaN, pt:0, runs:[null,null], last:[null,null], about:['','']};
 const cross=(pv,pt,v,t,x)=>pt+(x-pv)/(v-pv)*(t-pt);
 function perfSample(v,t){
   const pv=pf.pv, pt=pf.pt; pf.pv=v; pf.pt=t;
@@ -489,13 +574,13 @@ function perfSample(v,t){
   PERF.forEach((p,i)=>{
     let r=pf.runs[i];
     if(!r){
-      if(p.a===0 ? (pv===0 && v>0) : (pv<p.a && v>=p.a)) pf.runs[i]=r={t0:p.a===0?(pt+t)/2:cross(pv,pt,v,t,p.a), max:v};
+      if(p.a===0 ? (pv===0 && v>0) : (pv<p.a && v>=p.a)) pf.runs[i]=r={t0:p.a===0?(pt+t)/2:cross(pv,pt,v,t,p.a), max:v, rough:t-pt>500};
       else return;
     }
     if(v>=p.b){
-      const ms=cross(pv,pt,v,t,p.b)-r.t0; pf.runs[i]=null; pf.last[i]=ms;
-      if(!perfBest[i] || ms<perfBest[i]){ perfBest[i]=ms; store.set('mfd.perf',perfBest); }
-      log(p.nom+' : '+(ms/1000).toFixed(2)+' s'); return;
+      const ms=cross(pv,pt,v,t,p.b)-r.t0; r.rough=r.rough||t-pt>500; pf.runs[i]=null; pf.last[i]=ms; pf.about[i]=r.rough?'≈ ':'';
+      if(!r.rough && (!perfBest[i] || ms<perfBest[i])){ perfBest[i]=ms; store.set('mfd.perf',perfBest); }
+      log(p.nom+' : '+pf.about[i]+(ms/1000).toFixed(2)+' s'); return;
     }
     r.max=Math.max(r.max,v);
     if(v<r.max-3 || (p.a>0 && v<p.a-2) || (p.a===0 && v===0) || t-r.t0>30000) pf.runs[i]=null;   // levé de pied : annulé
@@ -505,7 +590,7 @@ const pfEl=[0,1].map(i=>[$('pf-'+i),$('pfb-'+i)]), pfState=$('pfState');
 function drawPerf(){
   PERF.forEach((p,i)=>{
     const r=pf.runs[i], [el,bl]=pfEl[i];
-    const s=r?((performance.now()-r.t0)/1000).toFixed(1)+' s…':pf.last[i]!=null?(pf.last[i]/1000).toFixed(2)+' s':'--';
+    const s=r?((performance.now()-r.t0)/1000).toFixed(1)+' s…':pf.last[i]!=null?pf.about[i]+(pf.last[i]/1000).toFixed(2)+' s':'--';
     if(el.textContent!==s) el.textContent=s;
     const b=perfBest[i]!=null?'record '+(perfBest[i]/1000).toFixed(2)+' s':'';
     if(bl.textContent!==b) bl.textContent=b;
@@ -516,7 +601,7 @@ function drawPerf(){
     : 'Arrêtez-vous pour un 0-100. Le 80-120 se mesure tout seul en reprise. Respectez le code de la route : sur circuit uniquement.';
   if(pfState.textContent!==st) pfState.textContent=st;
 }
-$('perfCard').onclick=()=>{ if((perfBest[0]||perfBest[1]) && confirm('Effacer les records d\'accélération ?')){ perfBest=[null,null]; pf.last=[null,null]; store.set('mfd.perf',null); } };
+$('perfCard').onclick=async()=>{ if((perfBest[0]||perfBest[1]) && await ask('Effacer les records d\'accélération ?','EFFACER','GARDER')){ perfBest=[null,null]; pf.last=[null,null]; store.set('mfd.perf',null); } };
 
 // ================================================================ Boucle d'affichage
 const pMon=$('p-mon'), pLap=$('p-lap'), pGraph=$('p-graph'), sr=$('spdRpm');
@@ -540,7 +625,9 @@ function render(t){
 function frame(t){ render(t); requestAnimationFrame(frame); }
 const clockEl=$('clock'), voltEl=$('volt');
 setInterval(()=>{
+  if(link==='live') dropOld();
   for(const k in HIST){ HIST[k].push(D[k]); if(HIST[k].length>HMAX) HIST[k].shift(); }
+  gDirty=true;
   for(const k of ['boost','water','iat','oil']) if(fin(S[k]) && S[k]>MAX[k]) MAX[k]=S[k];
   const hm=new Date().toTimeString().slice(0,5); if(clockEl.textContent!==hm) clockEl.textContent=hm;
   const vt=fin(S.volt)?S.volt.toFixed(1)+'V':'';
@@ -560,6 +647,11 @@ function setLink(s){
     for(const k of KEYS) if(!(s==='wait' && k==='volt')){ S[k]=NaN; D[k]=NaN; }
     pf.pv=NaN; pf.runs=[null,null];
   }
+  // Rien de la démo ne reste avec les vraies valeurs (et inversement). Une simple reconnexion garde maximums et courbes.
+  if((prev==='demo')!==(s==='demo')){ resetPeaks(); for(const k in HIST) HIST[k].length=0; }
+  if(s!=='live') rate=0;
+  const c=$('cta'); c.hidden=s!=='demo';
+  if(s==='demo'){ const l=store.get('mfd.lien',null); c.textContent=l&&l.name?'RECONNECTER « '+l.name+' »':'CONNECTER L\'ADAPTATEUR OBD'; }
   renderStatus();
 }
 function renderStatus(){
@@ -604,30 +696,54 @@ function log(m){
 // Transport commun (Bluetooth web, USB, app Android) : T.write(texte) envoie, rx(texte) reçoit.
 // Une réponse ELM327 se termine par « > ». Une seule commande à la fois (file d'attente).
 const T={kind:'', name:'', write:null};
-let rxBuf='', rxWait=null, chain=Promise.resolve(), lock=Promise.resolve(), timeouts=0, gen=0;
+let rxBuf='', rxWait=null, chain=Promise.resolve(), lock=Promise.resolve(), timeouts=0, gen=0, bootAt=0;
+const STAT={n:0,ms:0,max:0,out:0,late:0};   // pour le rapport : temps de réponse, délais dépassés, réponses en retard
 function rx(t){ rxBuf+=t; if(rxWait && rxBuf.includes('>')){ const w=rxWait; rxWait=null; w(true); } }
 function waitPrompt(ms){
   return new Promise(r=>{ if(rxBuf.includes('>')) return r(true);
     rxWait=r; setTimeout(()=>{ if(rxWait===r){ rxWait=null; r(false); } },ms); });
 }
-async function cmd1(c,timeout){
+function stopWait(){ if(rxWait){ const w=rxWait; rxWait=null; w(false); } }
+// Vrai si « raw » répond à une autre commande que c : réponse d'avant, arrivée en retard (liaison ralentie). Sans ce contrôle,
+// toutes les réponses suivantes seraient décalées d'une commande.
+const RESP=[0x41,0x43,0x44,0x47,0x49,0x4A,0x50,0x59,0x62,0x7F];
+function isLate(c,raw){
+  const ms=msgs(raw).filter(b=>RESP.includes(b[0])), at=c.startsWith('AT');
+  if(!ms.length) return !at && /^[\s>]*OK[\s>]*$/.test(raw);      // « OK » : réponse d'un réglage, jamais de la voiture
+  if(at) return true;                                              // et inversement
+  const q=hexBytes(c), s=q[0];
+  return !ms.some(b=>b[0]===0x7F ? b[1]===s : b[0]===s+0x40 &&
+    (s===0x01 ? q.slice(1).includes(b[1]) : s===0x22 ? b[1]===q[1]&&b[2]===q[2] : s===0x09||s===0x10||s===0x19 ? b[1]===q[1] : true));
+}
+// Message d'accueil de l'ELM327 sans l'avoir demandé : il a redémarré (démarrage du moteur…) et a perdu ses réglages.
+function checkReboot(){
+  if(!/ELM327/i.test(rxBuf) || performance.now()-bootAt<8000) return;
+  log('L\'adaptateur a redémarré : nouvelle préparation.'); linkUp(T.kind,T.name,T.write); throw new Error('adaptateur redémarré');
+}
+async function cmd1(c,timeout,g){
   for(let tries=0;;tries++){
     const write=T.write; if(!write) throw new Error('adaptateur non connecté');
-    rxBuf='';
-    const p=waitPrompt(timeout);
-    try{ await write(c+'\r'); }catch(e){ rxWait=null; throw new Error('envoi impossible ('+errTxt(e)+')'); }
+    checkReboot(); rxBuf='';
+    const t0=performance.now(), p=waitPrompt(timeout); let bad=null;
+    // L'envoi n'est pas attendu : s'il ne se termine jamais, le délai de réponse prend le relais.
+    Promise.resolve().then(()=>write(c+'\r')).catch(e=>{ if(g===gen && !bad){ bad=e||new Error('?'); stopWait(); } });
     let ok=await p;
+    if(g!==gen) throw new Error('liaison changée');
+    if(bad) throw new Error('envoi impossible ('+errTxt(bad)+')');
     if(!ok) ok=await waitPrompt(600);              // réponse en retard : on la laisse finir avant la suite
-    if(ok) timeouts=0;
-    else if(++timeouts>=6){ timeouts=0; deadLink(); throw new Error('l\'adaptateur ne répond plus'); }
+    while(ok && g===gen && isLate(c,rxBuf)){ STAT.late++; rxBuf=rxBuf.slice(rxBuf.indexOf('>')+1); ok=await waitPrompt(timeout); }
+    if(g!==gen) throw new Error('liaison changée');
+    if(ok){ timeouts=0; if(/^(01|22)/.test(c)){ const ms=performance.now()-t0; STAT.n++; STAT.ms+=ms; STAT.max=Math.max(STAT.max,ms); } }
+    else { STAT.out++; if(++timeouts>=6){ timeouts=0; deadLink(); throw new Error('l\'adaptateur ne répond plus'); } }
     if(ok && tries===0 && /STOPPED/.test(rxBuf)) continue;   // commande interrompue : renvoyée une fois
-    return rxBuf;
+    if(ok && c!=='ATZ') checkReboot();
+    const r=rxBuf; rxBuf=''; return r;
   }
 }
 // cmd() : une commande, réponse brute. Refusée si la liaison a changé entre-temps.
 function cmd(c,timeout=1500){
   const g=gen;
-  const p=chain.then(()=>{ if(g!==gen) throw new Error('liaison changée'); return cmd1(c,timeout); });
+  const p=chain.then(()=>{ if(g!==gen) throw new Error('liaison changée'); return cmd1(c,timeout,g); });
   chain=p.catch(()=>{}); return p;
 }
 // task() : plusieurs commandes d'affilée sans que la lecture en boucle s'intercale (diagnostic, recherche…).
@@ -636,7 +752,7 @@ function task(fn){ const p=lock.then(fn); lock=p.catch(()=>{}); return p; }
 // ---------- Lecture des réponses ----------
 function hexBytes(s){ const h=s.replace(/\s+/g,''), o=[]; for(let i=0;i+1<h.length;i+=2) o.push(parseInt(h.substr(i,2),16)); return o; }
 // Découpe une réponse en messages (tableaux d'octets). Les messages longs du CAN arrivent en plusieurs trames
-// (« 014 », « 0: … », « 1: … ») : ils sont recollés. Les textes (NO DATA, OK, ?…) sont ignorés.
+// (« 014 », « 0: … », « 1: … ») : ils sont recollés. Les textes (NO DATA, OK, ?…) sont ignorés. « cut » : longueur annoncée d'un message incomplet.
 function msgs(raw){
   const out=[]; let cur=null, m;
   for(let l of String(raw).replace(/SEARCHING\.\.\./g,'\r').split(/[\r\n]+/)){
@@ -646,13 +762,25 @@ function msgs(raw){
     if(/^(?:[0-9A-F]{2}\s*)+$/.test(l)){ cur=null; out.push({n:0,b:hexBytes(l)}); continue; }
     cur=null;
   }
-  return out.map(x=>x.n?x.b.slice(0,x.n):x.b);
+  return out.map(x=>{ const b=x.n?x.b.slice(0,x.n):x.b; if(x.n && b.length<x.n) b.cut=x.n; return b; });
+}
+// Réponses avec en-têtes (ATH1) : « 7E8 10 0A 43 04 … ». Les trames sont recollées par calculateur, même mélangées.
+function msgsH(raw){
+  const by={}, out=[];
+  for(const l of String(raw).split(/[\r\n>]+/)){
+    const m=l.replace(/\s+/g,'').toUpperCase().match(/^(7[0-9A-F]{2})((?:[0-9A-F]{2})+)$/); if(!m) continue;
+    const id=m[1], b=hexBytes(m[2]), t=b[0]>>4;
+    if(t===0 && b[0]) out.push({id,n:b[0],b:b.slice(1)});
+    else if(t===1) out.push(by[id]={id,n:(b[0]&15)*256+b[1],b:b.slice(2)});
+    else if(t===2 && by[id]) by[id].b.push(...b.slice(1));
+  }
+  return out.map(x=>({id:x.id,b:x.b.slice(0,x.n)}));
 }
 const find=(ms,...pre)=>ms.find(b=>pre.every((p,i)=>b[i]===p));
 const nrc=(ms,svc)=>{ const b=ms.find(b=>b[0]===0x7F && b[1]===svc && b[2]!==0x78); return b?b[2]:null; };   // refus du calculateur
 const flat=r=>String(r||'').replace(/[\r\n]+/g,' ').replace(/>/g,'').replace(/\s+/g,' ').trim();
 // Mode 01 : longueur des données de chaque PID (permet de lire plusieurs PID dans une seule réponse).
-const PLEN={'00':4,'20':4,'40':4,'01':4,'04':1,'05':1,'0B':1,'0C':2,'0D':1,'0F':1,'11':1,'1F':2,'21':2,'31':2,'33':1};
+const PLEN={'00':4,'20':4,'40':4,'60':4,'80':4,'A0':4,'C0':4,'01':4,'04':1,'05':1,'0B':1,'0C':2,'0D':1,'0F':1,'11':1,'1F':2,'21':2,'31':2,'33':1};
 function parse01(raw){
   const res={};
   for(const b of msgs(raw)){
@@ -667,18 +795,18 @@ function parse01(raw){
   }
   return res;
 }
-function data22(raw,did){ const b=find(msgs(raw),0x62,parseInt(did.slice(0,2),16),parseInt(did.slice(2,4),16)); return b&&b.length>3?b.slice(3):null; }
+function data22(raw,did){ const b=find(msgs(raw),0x62,parseInt(did.slice(0,2),16),parseInt(did.slice(2,4),16)); if(!b||b.length<4) return null; const d=b.slice(3); d.cut=b.cut; return d; }
 
 // ---------- Décodage des valeurs ----------
 let baro=101;   // pression atmosphérique (kPa), relue toutes les 30 s
 const DEC={
-  '0C':b=>S.rpm=(b[0]*256+b[1])/4,
-  '0D':b=>{ S.speed=b[0]; perfSample(b[0],performance.now()); },
-  '05':b=>S.water=b[0]-40,
-  '0F':b=>S.iat=b[0]-40,
-  '11':b=>S.thr=b[0]*100/255,
-  '0B':b=>S.boost=(b[0]-baro)/100,      // pression collecteur absolue -> relative (bar)
-  '04':b=>S.load=b[0]*100/255,          // charge moteur calculée
+  '0C':b=>put('rpm',(b[0]*256+b[1])/4),
+  '0D':b=>{ put('speed',b[0]); perfSample(b[0],performance.now()); },
+  '05':b=>put('water',b[0]-40),
+  '0F':b=>put('iat',b[0]-40),
+  '11':b=>put('thr',b[0]*100/255),
+  '0B':b=>put('boost',(b[0]-baro)/100), // pression collecteur absolue -> relative (bar)
+  '04':b=>put('load',b[0]*100/255),     // charge moteur calculée
   '33':b=>{ if(b[0]>50 && b[0]<115) baro=b[0]; },
 };
 
@@ -686,7 +814,8 @@ const DEC={
 let SUP=null;            // PID mode 01 fournis par le calculateur moteur (null = inconnu)
 let multi=false;         // plusieurs PID par requête (bien plus fluide)
 let fastReply=true;      // suffixe « 1 » : l'ELM327 répond dès la 1re réponse au lieu d'attendre
-let target=false, lastVolt=0, lastBaro=0, lastExt=0, retryNow=false;
+let target=false, lastExt=0, retryNow=false;
+let careful=false;       // réponses irrégulières : l'ELM327 attend le calculateur plus longtemps
 const has=p=>!SUP||SUP.has(p);
 const INFO={}, PROBES=[];
 function probe(c,r){ PROBES.push(c+' → '+flat(r).slice(0,90)); if(PROBES.length>80) PROBES.shift(); }
@@ -694,15 +823,14 @@ function bitmap(b,base){ const o=[]; for(let i=0;i<32;i++) if(b[i>>3]&(0x80>>(i&
 
 function linkUp(kind,name,write){
   T.kind=kind; T.name=name||kind; T.write=write;
-  rxBuf=''; rxWait=null; chain=Promise.resolve(); lock=Promise.resolve(); timeouts=0;
-  const my=++gen;
+  const my=++gen; stopWait();                      // tout ce qui attendait sur l'ancienne liaison s'arrête
+  rxBuf=''; chain=Promise.resolve(); lock=Promise.resolve(); timeouts=0;
   store.set('mfd.lien',{kind,name:T.name});
   log('Liaison établie avec '+T.name+'.');
   session(my).catch(e=>{ if(my===gen && T.write){ log('Erreur : '+errTxt(e)); deadLink(); } });
 }
 function linkDown(reason){
-  const was=!!T.write; T.write=null; gen++;
-  if(rxWait){ const w=rxWait; rxWait=null; w(false); }
+  const was=!!T.write; T.write=null; gen++; stopWait();
   if(link==='demo'||link==='native') return;
   if(was||link!=='lost'){ log(reason); setLink('lost'); }
 }
@@ -712,21 +840,26 @@ function deadLink(){   // liaison ouverte mais adaptateur muet : on la referme p
   linkDown('L\'adaptateur ne répond plus : reconnexion…');
 }
 
+// Réglages de l'ELM327 : sans écho, ni sauts de ligne, ni espaces (réponses plus courtes, donc plus rapides), ni en-têtes.
+async function setupElm(){
+  for(const c of ['ATE0','ATL0','ATS0','ATH0',careful?'ATAT1':'ATAT2',careful?'ATST64':'ATST32']) await cmd(c,1500);
+}
 async function session(my){
-  setLink('connecting');
+  setLink('connecting'); bootAt=performance.now();
   const r=await cmd('ATZ',3000);
   INFO.elm=((r.match(/ELM327[^\r\n>]*/i)||[])[0]||flat(r)||'?').trim();
   log('Adaptateur : '+INFO.elm);
-  for(const c of ['ATE0','ATL0','ATS1','ATH0','ATAT2']) await cmd(c,1500);
+  await setupElm();
   INFO.desc=flat(await cmd('AT@1',1000)).replace(/^\?$/,'');
   await readVolt();
   await cmd('ATSP6',1500);             // ATSP6 = CAN 11 bits 500 kb/s (Audi B9)
-  if(my!==gen) return;
   if(!(await handshake(true))){ log('La voiture ne répond pas : contact coupé ? Connexion automatique dès qu\'il est mis.'); if(!(await waitCar(my))) return; }
-  await afterHandshake(my);
+  await afterHandshake();
   if(my!==gen) return;
-  resetPeaks(); setLink('live'); log('OBD prêt : données en direct.');
+  setLink('live'); log('OBD prêt : données en direct.');
   pollLoop(my);
+  // Huile et boost demandé : cherchés une fois l'affichage en route, entre deux lectures.
+  await task(async()=>{ await autoOil(); await probeTarget(); buildPlan(); });
 }
 async function handshake(first){
   let r=await cmd('0100',first?5000:3000); probe('0100',r);
@@ -738,42 +871,63 @@ async function handshake(first){
   }
   return ok;
 }
-async function afterHandshake(my){
+async function afterHandshake(){
   INFO.proto=flat(await cmd('ATDPN',1000));
   await cmd('ATSH7E0',1000);           // requêtes adressées directement au calculateur moteur (réponse plus rapide)
   const d=parse01(await cmd('0100',2000))['00'];
   if(d && d.length>=4){
     const sup=new Set(bitmap(d,0));
-    for(const base of [0x20,0x40]){ if(!sup.has(hx(base))) break;
+    for(const base of [0x20,0x40,0x60,0x80,0xA0,0xC0]){ if(!sup.has(hx(base))) break;
       const x=parse01(await cmd('01'+hx(base),1500))[hx(base)]; if(!x||x.length<4) break; bitmap(x,base).forEach(p=>sup.add(p)); }
     SUP=sup;
   }
-  log('PID fournis : '+(SUP?[...SUP].filter(p=>!['20','40','60'].includes(p)).join(' '):'inconnus'));
-  if(has('33')){ const b=parse01(await cmd('0133',1500))['33']; if(b) DEC['33'](b); lastBaro=performance.now(); }
+  log('PID fournis : '+(SUP?[...SUP].filter(p=>!/^[2468AC]0$/.test(p)).join(' '):'inconnus'));
+  if(has('33')) await readBaro();
   // Lecture groupée (plusieurs PID par requête) et réponse rapide : testées ici, repli automatique sinon.
   multi=false; fastReply=true;
-  if(has('0B') && has('0C')){
-    let r=await cmd('010B0C',1500); probe('010B0C',r); let p=parse01(r);
-    multi=!!(p['0B']&&p['0C']);
-    r=await cmd(multi?'010B0C1':'010C1',1500); probe(multi?'010B0C1':'010C1',r); p=parse01(r);
-    fastReply=multi?!!(p['0B']&&p['0C']):!!p['0C'];
-  }
+  const g=FIRST.filter(has), all=r=>{ const p=parse01(r); return g.every(x=>p[x]); };
+  if(g.length>1){ const q='01'+g.join(''), r=await cmd(q,1500); probe(q,r); multi=all(r); }
+  if(g.length){ const q='01'+(multi?g.join(''):g[0])+'1', r=await cmd(q,1500); probe(q,r); fastReply=multi?all(r):!!parse01(r)[g[0]]; }
   log((multi?'Lecture groupée : oui':'Lecture groupée : non (une valeur à la fois)')+' · réponse rapide : '+(fastReply?'oui':'non')+'.');
-  if(my!==gen) return;
-  await autoOil(my);
-  if(my!==gen) return;
-  await probeTarget();
+  target=false; S.target=NaN;
   buildPlan();
 }
 
-// Boost, régime, papillon et vitesse à chaque tour ; une valeur lente intercalée (températures, charge, huile, boost demandé).
-let PLAN={fast:[],slow:[]};
+// ---------- Que lire, et à quelle cadence ? ----------
+// L'adaptateur ne traite qu'une question à la fois. À chaque tour, on pose celle qui a le plus de retard sur la cadence voulue,
+// et la cadence dépend de la page affichée : ce qui se voit et bouge vite passe en premier.
+// Boost, papillon et vitesse tiennent dans une seule réponse courte (7 octets) : ils sont lus ensemble, à chaque fois.
+const FIRST=['0B','11','0D'];
+let ITEMS=[];
 function buildPlan(){
-  const f=['0B','0C','11','0D'].filter(has), s=['04','05','0F'].filter(has);
-  PLAN.fast=multi?[['0B','0C'].filter(has),['11','0D'].filter(has)].filter(g=>g.length):f.map(p=>[p]);
-  PLAN.slow=multi?(s.length?[s]:[]):s.map(p=>[p]);
-  if(oilCfg && oilCfg.did!=='app') PLAN.slow.push('OIL');
-  if(target) PLAN.slow.push('TGT');
+  const g=multi?[FIRST,['0C','04'],['05','0F']]:[...FIRST,'0C','04','05','0F'].map(p=>[p]);
+  const use=p=>has(p) && !(p==='04' && oilCfg);      // charge moteur : inutile si l'huile a pris sa place
+  ITEMS=g.map(x=>x.filter(use)).filter(x=>x.length).map(pids=>({pids}));
+  if(!ITEMS.length) ITEMS.push({k:'PING'});          // rien à lire : on vérifie seulement que la voiture répond
+  if(oilCfg && oilCfg.did!=='app') ITEMS.push({k:'OIL'});
+  if(target) ITEMS.push({k:'TGT'});
+  if(has('33')) ITEMS.push({k:'BARO'});
+  ITEMS.push({k:'VOLT'}); ITEMS.forEach(x=>x.last=0);
+}
+function wanted(){   // cadence voulue (ms) des valeurs visibles
+  const w=onPage('p-lap')?{'0D':60,'0C':150}:!onPage('p-graph')?{'0B':60,'11':120,'04':200}:gKey==='rpm'?{'0C':60}:gKey==='thr'?{'11':60}:{'0B':60};
+  if(SHIFT>0) w['0C']=Math.min(w['0C']||120,120);     // témoin de passage de rapport : régime lu souvent
+  if(pf.runs[0]||pf.runs[1]) w['0D']=60;              // accélération en cours de mesure
+  return w;
+}
+function period(x,w){
+  if(x.k) return {TGT:w['0B']?250:1500, OIL:oilCfg&&oilCfg.alt?4000:1500, PING:1500, VOLT:3000, BARO:20000}[x.k];
+  return Math.min(...x.pids.map(p=>w[p]||(p==='05'||p==='0F'?1500:800)));
+}
+async function readNext(){
+  const now=performance.now(), w=wanted(); let it=null, best=-1;
+  for(const x of ITEMS){ const age=now-x.last, s=age/period(x,w)+(age>5000 && x.k!=='BARO'?1000:0); if(s>best){ best=s; it=x; } }
+  if(best<1){ await sleep(15); return {}; }
+  it.last=now;
+  if(it.pids) return {ok:await read01(it.pids), main:period(it,w)===60};
+  if(it.k==='PING') return {ok:!!parse01(await cmd('0100',1500))['00']};
+  await {OIL:readOil, TGT:readTarget, VOLT:readVolt, BARO:readBaro}[it.k]();
+  return {};
 }
 async function read01(g){
   const q='01'+g.join('');
@@ -787,37 +941,28 @@ async function read01(g){
   return n>0;
 }
 async function readVolt(){
-  lastVolt=performance.now();
   const m=(await cmd('ATRV',1000)).match(/(\d{1,2}\.\d{1,2})\s*V/i);
-  if(m){ S.volt=parseFloat(m[1]); return true; } return false;
+  if(m) put('volt',parseFloat(m[1]));
 }
+async function readBaro(){ const b=parse01(await cmd('0133'+(fastReply?'1':''),800))['33']; if(b) DEC['33'](b); }
 async function pollLoop(my){
-  let si=0, empty=0, n=0, t0=performance.now();
+  let miss=0, flaps=0, n=0, t0=performance.now(), okAt=t0, liveAt=t0;
   while(my===gen){
-    let got=false;
-    try{
-      got=await task(async()=>{
-        if(my!==gen) return false;
-        let ok=false;
-        for(const g of PLAN.fast) if(await read01(g)) ok=true;
-        if(PLAN.slow.length){
-          const it=PLAN.slow[si++%PLAN.slow.length];
-          if(it==='OIL') await readOil(); else if(it==='TGT') await readTarget(); else if(await read01(it)) ok=true;
-        }
-        const now=performance.now();
-        if(now-lastVolt>5000) await readVolt();
-        else if(has('33') && now-lastBaro>30000){ lastBaro=now; const b=parse01(await cmd('0133'+(fastReply?'1':''),800))['33']; if(b) DEC['33'](b); }
-        return ok;
-      });
-    }catch(e){ if(my===gen) linkDown('Liaison interrompue : '+errTxt(e)); return; }
+    let r;
+    try{ r=await task(()=>my===gen?readNext():{}); }
+    catch(e){ if(my===gen) linkDown('Liaison interrompue : '+errTxt(e)); return; }
     if(my!==gen) return;
-    if(got){ empty=0; n++; }
-    else if(++empty>=3){
-      log('La voiture ne répond plus (contact coupé ?). Reprise automatique dès qu\'elle répond.');
-      if(!(await waitCar(my))) return;
-      empty=0; lastBaro=0; lastExt=0; setLink('live'); log('La voiture répond : données en direct.');
-    }
     const now=performance.now();
+    if(r.ok){ miss=0; okAt=now; if(r.main) n++; }
+    else if(r.ok===false && ++miss>=5 && now-okAt>2500){
+      log('La voiture ne répond plus (contact coupé ?). Reprise automatique dès qu\'elle répond.');
+      if(now-liveAt<20000 && ++flaps>=2 && !careful){ careful=true; log('Réponses irrégulières : l\'adaptateur attendra maintenant le calculateur plus longtemps.'); }
+      if(!(await waitCar(my))) return;
+      try{ await task(async()=>{ await setupElm(); await cmd('ATSH7E0',1000); }); }catch(e){ if(my===gen) linkDown('Liaison interrompue : '+errTxt(e)); return; }
+      if(my!==gen) return;
+      ITEMS.forEach(x=>x.last=0); lastExt=0; miss=0; okAt=liveAt=performance.now();
+      setLink('live'); log('La voiture répond : données en direct.');
+    }
     if(now-t0>=1000){ rate=n*1000/(now-t0); n=0; t0=now; renderStatus(); }
   }
 }
@@ -831,13 +976,11 @@ async function waitCar(my){
     while(my===gen){
       for(let i=0;i<40 && !retryNow && my===gen;i++) await sleep(100);
       if(my!==gen) return false;
+      await task(readVolt);                              // question posée à l'adaptateur seul : ne réveille pas la voiture
       const el=performance.now()-t0;
-      let go=retryNow || el<60000;
-      if(!go){
-        await task(readVolt);
-        if(fin(S.volt)){ if(S.volt>=13.2 || (fin(vmin) && S.volt-vmin>=0.5)) go=true; vmin=fin(vmin)?Math.min(vmin,S.volt):S.volt; }
-        if(!go && el<15*60000 && performance.now()-lastTry>=60000) go=true;
-      }
+      let go=retryNow || el<60000 || S.volt>=13.2 || S.volt-vmin>=.5;
+      if(fin(S.volt)) vmin=fin(vmin)?Math.min(vmin,S.volt):S.volt;
+      if(!go && el<15*60000 && performance.now()-lastTry>=60000) go=true;
       if(!go) continue;
       retryNow=false; lastTry=performance.now();
       if(await task(()=>handshake(false))) return my===gen;
@@ -855,13 +998,20 @@ const TFORM={ // façons possibles de coder une température
 // Session de diagnostic étendue (UDS 10 03) : certaines valeurs Simos ne répondent qu'avec elle.
 // Elle ne modifie rien ; le calculateur la referme seul après quelques secondes sans requête.
 async function extSession(){ const r=await cmd('1003',800); lastExt=performance.now(); return !!find(msgs(r),0x50,0x03); }
-async function readDid(did,t=500){ return data22(await cmd('22'+did,t),did); }
+// Lecture d'une valeur constructeur : [réponse brute, octets]. Réponse rapide si l'adaptateur la gère ; si la réponse est en
+// plusieurs trames, ou si le calculateur demande un délai (7F 22 78), la question est reposée normalement.
+async function ask22(did,t=500){
+  let r=await cmd('22'+did+(fastReply?'1':''),t);
+  if(fastReply && msgs(r).some(b=>b.cut || b[0]===0x7F && b[2]===0x78)) r=await cmd('22'+did,Math.max(t,1500));
+  return [r,data22(r,did)];
+}
+async function readDid(did,t=500){ return (await ask22(did,t))[1]; }
 async function readOil(){
   const c=oilCfg; if(!c) return false;
   if(c.ext && (c.alt || performance.now()-lastExt>2000)) await extSession();
-  const r=await cmd('22'+c.did,500), b=data22(r,c.did);
+  const [r,b]=await ask22(c.did);
   if(c.ext && c.alt){ await cmd('1001',800); lastExt=0; }       // calculateur qui refuse l'OBD en session étendue
-  if(b){ const v=TFORM[c.f].f(b); if(v>-40 && v<200){ S.oil=v; return true; } }
+  if(b){ const v=TFORM[c.f].f(b); if(v>-40 && v<200){ put('oil',v); return true; } }
   if(nrc(msgs(r),0x22)!==null) lastExt=0;                         // session retombée : rouverte au tour suivant
   return false;
 }
@@ -874,26 +1024,34 @@ async function obdRefused(e){
 // Adresses connues de la température d'huile (dixièmes de kelvin) :
 // 202F = calculateurs essence Simos 18 (EA888, dont le 2.0 TFSI DMSA), 11BE = autres calculateurs du groupe.
 const OIL_KNOWN=['202F','11BE'];
-async function autoOil(my){
-  if(oilCfg && !oilCfg.auto && oilCfg.did!=='app'){ log('Huile : adresse '+oilCfg.did+' (choisie à la main).'); return; }
-  let opened=false;
+function setOil(c,v){ oilCfg=c; noOil=!c; store.set(OIL_KEY,c); store.set('mfd.sansHuile',noOil||null); if(c) put('oil',v); else S.oil=NaN; applyCard4(); buildPlan(); }
+async function autoOil(all){   // all : tout sonder, même si l'adresse est déjà connue (test complet)
+  const c=oilCfg&&oilCfg.did!=='app'?oilCfg:null;
+  if(noOil && !all) return;
+  if(c && !all){
+    if(await readOil()){ log('Huile : adresse '+c.did+' (gardée) : '+Math.round(S.oil)+' °C.'); return; }
+    if(!c.auto){ log('Huile : l\'adresse '+c.did+' (choisie à la main) ne répond pas pour l\'instant.'); return; }
+  }
+  let opened=false, got=null;
   for(const ext of [false,true]){
-    if(my!==gen) return;
     if(ext){ const r=await cmd('1003',800); probe('1003',r); lastExt=performance.now(); opened=true;
       if(!find(msgs(r),0x50,0x03)){ log('Session étendue refusée par le calculateur.'); break; } }
     for(const did of OIL_KNOWN){
-      const r=await cmd('22'+did,600); probe('22'+did+(ext?' (étendue)':''),r);
-      const b=data22(r,did); if(!b) continue;
-      const v=TFORM.k10.f(b);
-      if(v>-30 && v<160){
-        oilCfg={did,f:'k10',auto:true,ext}; store.set(OIL_KEY,oilCfg); S.oil=v; applyCard4();
+      const [r,b]=await ask22(did,600); probe('22'+did+(ext?' (étendue)':''),r);
+      const v=b?TFORM.k10.f(b):NaN;
+      if(got || !(v>-30 && v<160)) continue;
+      got=true;
+      if(!c || c.auto){
+        const alt=c&&c.did===did&&c.ext===ext&&c.alt; setOil({did,f:'k10',auto:true,ext,...(alt?{alt}:{})},v);
         log('Température d\'huile trouvée (adresse '+did+(ext?', session étendue':'')+') : '+Math.round(v)+' °C.');
-        if(ext){ const p=parse01(await cmd('010C',800)); if(!p['0C']) await obdRefused(0); }
-        return;
+        if(ext && !alt){ const p=parse01(await cmd('010C',800)); if(!p['0C']) await obdRefused(0); }
       }
+      if(!all) return;
     }
+    if(got && !all) return;
   }
-  if(opened){ await cmd('1001',800); lastExt=0; }
+  if(opened && !(oilCfg && oilCfg.ext && !oilCfg.alt)){ await cmd('1001',800); lastExt=0; }
+  if(got) return;
   if(oilCfg && oilCfg.auto) log('Huile : pas de réponse cette fois, l\'adresse '+oilCfg.did+' est gardée.');
   else log('Température d\'huile : adresses connues sans réponse. Essayez la recherche (Réglages).');
 }
@@ -901,15 +1059,15 @@ async function autoOil(my){
 // Utilisé seulement si 39C0 colle avec la pression OBD standard : l'échelle est alors vérifiée.
 async function probeTarget(){
   target=false; S.target=NaN;
-  const a=data22(await cmd('2239C0',600),'39C0'), m=parse01(await cmd('010B',800))['0B'];
-  const r=await cmd('2239C1',600); probe('2239C1',r); const t=data22(r,'39C1');
+  const [ra,a]=await ask22('39C0',600), m=parse01(await cmd('010B',800))['0B'];
+  const [r,t]=await ask22('39C1',600); probe('2239C0',ra); probe('2239C1',r);
   if(!a||!m||!t||a.length<2||t.length<2) return;
   const kpa=(a[0]*256+a[1])/10;
   if(Math.abs(kpa-m[0])>15){ log('Boost demandé Audi : échelle inattendue ('+kpa.toFixed(0)+' contre '+m[0]+' kPa), non utilisé.'); return; }
-  target=true; S.target=(t[0]*256+t[1])/1000-baro/100;
+  target=true; put('target',(t[0]*256+t[1])/1000-baro/100);
   log('Boost demandé par le calculateur disponible : repère ▲ sur la jauge.');
 }
-async function readTarget(){ const b=await readDid('39C1',500); if(b && b.length>=2){ S.target=(b[0]*256+b[1])/1000-baro/100; return true; } return false; }
+async function readTarget(){ const b=await readDid('39C1',500); if(b && b.length>=2) put('target',(b[0]*256+b[1])/1000-baro/100); }
 
 // ---------- Recherche manuelle de la température d'huile ----------
 const OIL_GUESS=['202F','11BD','1047','2003','11F5','203A','1040','10AE','15D3','F40C'];
@@ -919,14 +1077,15 @@ let liveTimer=null;
 function stopLive(){ if(liveTimer){ clearTimeout(liveTimer); liveTimer=null; } }
 async function scanOil(){
   const out=$('oilResults');
-  if(link!=='live'){ alert(IOS_APP?'La recherche se fait depuis la page web (Bluefy / Chrome).':'Connectez d\'abord l\'adaptateur OBD (bouton Bluetooth), moteur chaud et au ralenti.'); return; }
+  if(link!=='live'){ ask(IOS_APP?'La recherche se fait depuis la page web (Bluefy / Chrome).':'Connectez d\'abord l\'adaptateur OBD (bouton Bluetooth), moteur chaud et au ralenti.'); return; }
   stopLive();
   const ref=parseFloat($('oilRef').value);   // température lue sur la jauge de l'Audi (facultatif)
   const water=S.water, found=[];
   const [lo,hi]=!isNaN(ref)?[ref-12,ref+12]:[Math.max(30,water-25),Math.min(150,water+35)];
   let ext=false;
+  if(diagQueue.has('huile')) return;                       // recherche déjà en cours
   out.textContent='Recherche…';
-  await exclusive(async()=>{
+  const done=await exclusive(async()=>{
     await cmd('ATSH7E0',1000); await cmd('ATST19',1000);   // calculateur moteur, réponse attendue 100 ms max
     ext=await extSession();
     log(ext?'Session de diagnostic étendue ouverte.':'Session étendue refusée : recherche en session normale.');
@@ -940,7 +1099,9 @@ async function scanOil(){
       for(const k in TFORM){ const v=TFORM[k].f(b);
         if(v>=lo && v<=hi) found.push({did,f:k,v,d:Math.abs(v-(isNaN(ref)?water:ref))}); }
     }
-  },'RECHERCHE…');
+    return true;
+  },'RECHERCHE…','huile');
+  if(!done){ out.textContent='Recherche interrompue : relancez-la une fois les données revenues.'; return; }
   found.sort((a,b)=>a.d-b.d);
   const top=found.slice(0,12);
   log('Recherche terminée : '+found.length+' valeur(s) possible(s).');
@@ -950,21 +1111,19 @@ async function scanOil(){
   out.innerHTML='<p>Valeurs en direct (mises à jour toutes les 2 s). Gardez celle qui <b>suit la jauge d\'huile de l\'Audi</b> quand le moteur chauffe, puis touchez-la :</p>';
   const btns=top.map(x=>{ const b=document.createElement('button');
     const show=()=>{ b.textContent=`${x.did} → ${Math.round(x.v)} °C  (${TFORM[x.f].nom})`; }; show(); x.show=show;
-    b.onclick=()=>{ stopLive(); oilCfg={did:x.did,f:x.f,ext}; store.set(OIL_KEY,oilCfg);
-      applyCard4(); buildPlan(); S.oil=x.v; log('Température d\'huile : adresse '+x.did+' enregistrée.');
+    b.onclick=()=>{ stopLive(); setOil({did:x.did,f:x.f,ext},x.v); log('Température d\'huile : adresse '+x.did+' enregistrée.');
       out.innerHTML='<p>✓ Enregistré. La 4e case affiche maintenant la température d\'huile.</p>'; };
     out.appendChild(b); return b; });
   // Suivi en direct : relit les candidates pendant que vous regardez la jauge de l'Audi.
   const tick=async()=>{
-    if(link!=='live' || !$('p-set').classList.contains('active') || !btns[0].isConnected){ liveTimer=null; return; }
+    if(link!=='live' || !onPage('p-set') || !btns[0].isConnected){ liveTimer=null; return; }
     try{ await task(async()=>{ if(ext) await extSession();
       for(const x of top){ const b=await readDid(x.did,300); if(b){ x.v=TFORM[x.f].f(b); x.show(); } } }); }catch(e){}
     liveTimer=setTimeout(tick,2000);
   };
   liveTimer=setTimeout(tick,2000);
 }
-function resetOil(){ stopLive(); oilCfg=null; store.set(OIL_KEY,null); S.oil=NaN; applyCard4(); buildPlan();
-  $('oilResults').textContent='Retour à la charge moteur.'; }
+function resetOil(){ stopLive(); setOil(null); $('oilResults').textContent='Retour à la charge moteur.'; }
 
 // ================================================================ Liaisons
 const ANDROID=!!window.MFDAndroid;
@@ -980,9 +1139,11 @@ const BLE_SVC=['fff0','ffe0','18f0','ae00','ffb0','fee7','ffe5'].map(u16).concat
   'e7810a71-73ae-499d-8c15-faa9aef0c3f2',   // Vgate / vLinker
   '49535343-fe7d-4ae5-8fa9-9fafd205e455',   // puce Microchip (transparent UART)
   '6e400001-b5a3-f393-e0a9-e50e24dcca9e']); // Nordic UART
-let bleDev=null, bleStop=true, bleTimer=null, bleOpening=false, bleFails=0;
+let bleDev=null, bleStop=true, bleTimer=null, bleTry=0, bleBusy=0, bleFails=0;
 const bleDec=new TextDecoder();
 function onBleData(e){ const v=e.target.value; rx(bleDec.decode(new Uint8Array(v.buffer,v.byteOffset,v.byteLength))); }
+// Une étape Bluetooth peut ne jamais se terminer (adaptateur qui se fige) : on lui donne un temps limité.
+const within=(p,ms,msg)=>{ let t; return Promise.race([p,new Promise((_,no)=>{ t=setTimeout(()=>no(new Error(msg)),ms); })]).finally(()=>clearTimeout(t)); };
 const cancelled=e=>/cancel|annul/i.test(errTxt(e)) || (e && e.name==='NotFoundError');
 async function pickPair(sv){
   const cs=await sv.getCharacteristics();
@@ -991,7 +1152,8 @@ async function pickPair(sv){
   return (n&&w)?{n,w}:null;
 }
 async function connectBLE(){
-  if(!navigator.bluetooth){ const m=BT_MSG(); log(m); alert(m); return; }
+  if(!navigator.bluetooth){ log('Ce navigateur ne peut pas utiliser le Bluetooth.');
+    if(await ask(BT_MSG(),'COPIER LE LIEN','FERMER')) await copyText(location.href); return; }
   log('Astuce : fermez les autres apps OBD (Car Scanner…) : l\'adaptateur n\'accepte qu\'une connexion à la fois.');
   let dev;
   try{
@@ -1011,49 +1173,63 @@ function useBle(dev){
     dev.addEventListener('gattserverdisconnected',()=>{ if(dev!==bleDev) return;
       if(T.kind==='ble' && T.write) linkDown('Adaptateur Bluetooth déconnecté : reconnexion automatique…');
       bleRetry(); }); }
-  bleOpen();
+  setLink('connecting'); bleOpen();
 }
 async function bleOpen(){
-  const dev=bleDev; if(!dev || bleOpening || bleStop) return;
-  bleOpening=true;
+  const dev=bleDev, my=++bleTry, old=()=>my!==bleTry || dev!==bleDev || bleStop;   // une tentative plus récente remplace celle-ci
+  if(!dev || bleStop) return;
+  bleBusy=my; clearTimeout(bleTimer); bleTimer=null;
   if(link!=='lost') setLink('connecting');
   let step='connexion';
   try{
     if(bleFails===0) log('Connexion à '+(dev.name||'l\'adaptateur')+'…');
-    const srv=await dev.gatt.connect();
-    if(dev!==bleDev || bleStop){ try{ dev.gatt.disconnect(); }catch(e){} return; }
+    const srv=await within(dev.gatt.connect(),25000,'pas de réponse de l\'adaptateur en 25 s');
+    if(old()){ if(dev!==bleDev || bleStop) try{ dev.gatt.disconnect(); }catch(e){} return; }
     step='recherche des services';
     let pair=null, svcs=[];
-    try{ svcs=await srv.getPrimaryServices(); }catch(e){ log('Liste des services : '+errTxt(e)); }
-    for(const sv of svcs){ try{ pair=await pickPair(sv); }catch(e){} if(pair){ log('Service '+sv.uuid); break; } }
-    if(!pair) for(const u of BLE_SVC){ try{ pair=await pickPair(await srv.getPrimaryService(u)); }catch(e){} if(pair){ log('Service '+u); break; } }
+    try{ svcs=await within(srv.getPrimaryServices(),10000,'délai dépassé'); }catch(e){ log('Liste des services : '+errTxt(e)); }
+    for(const sv of svcs){ try{ pair=await within(pickPair(sv),6000,'délai dépassé'); }catch(e){} if(pair){ pair.s=sv.uuid; break; } }
+    if(!pair) for(const u of BLE_SVC){ if(old()) return; try{ pair=await within(srv.getPrimaryService(u).then(pickPair),4000,'délai dépassé'); }catch(e){} if(pair){ pair.s=u; break; } }
+    if(old()) return;
     if(!pair){ bleStop=true; throw new Error('liaison série introuvable'+(svcs.length?' (services : '+svcs.map(x=>x.uuid).join(', ')+')':'')+'. Copiez le rapport (onglet DIAG) et envoyez-le.'); }
-    const {n,w}=pair;
+    const {n,w,s}=pair;
     step='activation des notifications';
     n.addEventListener('characteristicvaluechanged',onBleData);   // même fonction : jamais ajoutée deux fois
-    await n.startNotifications();
+    await within(n.startNotifications(),40000,'délai dépassé');    // long : l'iPhone peut demander un code d'appairage ici
+    if(old()) return;
     const enc=new TextEncoder(), nr=w.properties.writeWithoutResponse && w.writeValueWithoutResponse;
+    INFO.ble='service '+s+', lecture '+n.uuid+', écriture '+w.uuid+(nr?' (rapide)':' (avec accusé)');
+    log('Service Bluetooth '+s.replace(/^0000(....)-0000-1000-8000-00805f9b34fb$/,'$1')+'.');
     bleFails=0;
     linkUp('ble',dev.name||'adaptateur Bluetooth',
       t=>nr?w.writeValueWithoutResponse(enc.encode(t)):(w.writeValueWithResponse?w.writeValueWithResponse(enc.encode(t)):w.writeValue(enc.encode(t))));
   }catch(e){
+    if(my!==bleTry || dev!==bleDev) return;
     if(++bleFails===1 || bleFails%10===0) log('Connexion impossible (étape : '+step+') : '+errTxt(e)+(bleStop?'':' — nouvel essai automatique…'));
-    if(!(T.kind==='ble' && T.write)){ if(link==='connecting') setLink('lost'); bleRetry(); }
-  }finally{ bleOpening=false; }
+    try{ dev.gatt.disconnect(); }catch(x){}
+    if(link==='connecting') setLink('lost');
+    bleRetry();
+  }finally{ if(bleBusy===my) bleBusy=0; }
 }
 function bleRetry(){
   if(bleStop || !bleDev || bleTimer) return;
-  bleTimer=setTimeout(()=>{ bleTimer=null; if(!bleStop && !(T.kind==='ble' && T.write)) bleOpen(); },4000);
+  bleTimer=setTimeout(()=>{ bleTimer=null; if(!bleStop && !bleBusy && !(T.kind==='ble' && T.write)) bleOpen(); },4000);
 }
-// Reconnexion sans toucher l'écran au chargement de la page, si le navigateur le permet (Chrome).
-async function bleAuto(){
+// Retour sur la page (téléphone déverrouillé, autre app fermée) : si l'adaptateur a été perdu entre-temps, on le reprend tout de suite.
+function bleBack(){
+  if(bleStop || !bleDev || bleBusy || bleDev.gatt.connected!==false) return;
+  if(T.kind==='ble' && T.write) linkDown('Adaptateur Bluetooth déconnecté pendant la pause : reconnexion…');
+  bleOpen();
+}
+// Reconnexion sans toucher l'écran au chargement de la page, si le navigateur garde l'autorisation (Bluefy, Chrome récent).
+async function bleKnown(){
   const last=store.get('mfd.lien',null);
-  if(!last || last.kind!=='ble' || !navigator.bluetooth || !navigator.bluetooth.getDevices) return;
-  try{
-    const devs=await navigator.bluetooth.getDevices();
-    const d=devs.find(x=>x.name===last.name)||(devs.length===1?devs[0]:null);
-    if(d && link==='demo'){ log('Reconnexion automatique à '+(d.name||'l\'adaptateur')+'…'); useBle(d); }
-  }catch(e){}
+  if(!last || last.kind!=='ble' || !navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
+  try{ const devs=await navigator.bluetooth.getDevices(); return devs.find(x=>x.name===last.name)||(devs.length===1?devs[0]:null); }catch(e){ return null; }
+}
+async function bleAuto(){
+  const d=await bleKnown();
+  if(d && link==='demo'){ log('Reconnexion automatique à '+(d.name||'l\'adaptateur')+'…'); useBle(d); }
 }
 
 // ---------- USB (ELM327 USB sur ordinateur, Chrome ou Edge) ----------
@@ -1074,12 +1250,11 @@ async function connectUSB(){
 
 // Coupe toute liaison en cours (avant une nouvelle connexion ou le mode démo).
 function stopLinks(){
-  bleStop=true; clearTimeout(bleTimer); bleTimer=null;
+  bleStop=true; bleTry++; bleBusy=0; clearTimeout(bleTimer); bleTimer=null;
   if(bleDev){ try{ bleDev.gatt.disconnect(); }catch(e){} }
   if(usbClose) usbClose();
   stopLive();
-  T.write=null; T.kind=''; gen++;
-  if(rxWait){ const w=rxWait; rxWait=null; w(false); }
+  T.write=null; T.kind=''; gen++; stopWait();
 }
 
 function BT_MSG(){ return /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document
@@ -1091,14 +1266,23 @@ function connectOBD(){
   if(NATIVE){ bridge('connect'); log('Recherche d\'un adaptateur Bluetooth…'); return; }
   connectBLE();
 }
+// Bouton « connecter » du mode démo et indicateur du haut : même liaison que la dernière fois, sans repasser par la liste
+// si le navigateur connaît déjà l'adaptateur. Si cela vient d'échouer, la liste est proposée (adaptateur changé ?).
+async function quickConnect(){
+  const l=store.get('mfd.lien',null);
+  if(!NATIVE && l && l.kind==='usb') return connectUSB();
+  const d=NATIVE||bleFails?null:await bleKnown();
+  if(d) useBle(d); else connectOBD();
+}
 $('bObd').onclick=connectOBD;
+$('cta').onclick=quickConnect;
 $('bUsb').onclick=connectUSB;
 $('bWifi').onclick=()=>{ bridge('connectWifi'); };
 $('bDemo').onclick=()=>{ stopLinks(); if(NATIVE) bridge('disconnect'); store.set('mfd.lien',null); startDemo(); log('Mode démo.'); };
 srcEl.onclick=()=>{
   if(link==='wait'){ retryNow=true; log('Nouvel essai…'); return; }
   if(link==='live'||link==='native'||link==='connecting'){ showPage('p-set'); return; }
-  connectOBD();                                   // démo ou liaison perdue : un toucher suffit pour se connecter
+  quickConnect();                                 // démo ou liaison perdue : un toucher suffit pour se connecter
 };
 if(NATIVE){
   $('bWifi').hidden=false;
@@ -1116,19 +1300,32 @@ $('themes').onclick=e=>{ const b=e.target.closest('button'); if(b) applyTheme(b.
 $('shiftRpm').value=SHIFT||'';
 $('shiftRpm').onchange=e=>{ const v=parseInt(e.target.value,10); SHIFT=v>=1000&&v<=9000?v:0; e.target.value=SHIFT||''; store.set('mfd.shift',SHIFT); };
 $('bPeakReset').onclick=()=>{ resetPeaks(); log('Maximums remis à zéro.'); };
-$('bFull').onclick=()=>document.documentElement.requestFullscreen?.();
+$('bFull').hidden=!document.documentElement.requestFullscreen;   // absent sur iPhone : le plein écran est dans le menu de Bluefy
+$('bFull').onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{}); };
 $('bOilScan').onclick=scanOil;
 $('bOilReset').onclick=resetOil;
 
-// Écran toujours allumé (navigateurs qui le permettent).
-let wakeLock=null;
-async function wake(){ try{ if(!wakeLock && navigator.wakeLock && document.visibilityState==='visible'){
-  wakeLock=await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>{ wakeLock=null; }); } }catch(e){} }
-document.addEventListener('visibilitychange',wake);
+// Écran toujours allumé : commande standard, et commande propre à Bluefy (iPhone), où la première peut manquer.
+let wakeLock=null, awake='', dimOff=false;
+const setAwake=t=>{ awake=t; $('awake').textContent=t.startsWith('oui') ? '✓ L\'écran reste allumé tant que cette page est affichée.'
+  : 'Ce navigateur ne sait pas garder l\'écran allumé. iPhone : Réglages → Luminosité et affichage → Verrouillage automatique → Jamais.'; };
+async function wake(){
+  if(document.visibilityState!=='visible') return;
+  if(NATIVE){ setAwake('oui (app)'); return; }
+  const b=navigator.bluetooth;
+  if(!dimOff && b && b.setScreenDimEnabled){ try{ dimOff=true; await b.setScreenDimEnabled(false); setAwake('oui (Bluefy)'); }catch(e){ dimOff=false; } }
+  try{
+    if(!wakeLock && navigator.wakeLock){ wakeLock=await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>{ wakeLock=null; });
+      if(!awake.startsWith('oui')) setAwake('oui'); }
+  }catch(e){}
+  if(!awake) setAwake('non');
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') dimOff=false; else { wake(); bleBack(); } });
 
 // ================================================================ Alertes de température
 const TH_KEY='mfd.seuils', TH_DEF={water:[110,118], oil:[125,135], iat:[60,70]};
 const TH_NOM={water:'EAU', oil:'HUILE', iat:'ADMISSION'};
+const TH_DIT={water:'Température d\'eau', oil:'Température d\'huile', iat:'Air d\'admission'};
 let TH=JSON.parse(JSON.stringify(TH_DEF));
 { const t=store.get(TH_KEY,null); if(t) for(const k in TH) if(Array.isArray(t[k])) TH[k]=t[k]; }
 function applyTH(){
@@ -1143,8 +1340,18 @@ for(const k in TH) for(const i of [0,1]) $('th-'+k+'-'+i).addEventListener('chan
 $('bAlertReset').onclick=()=>{ TH=JSON.parse(JSON.stringify(TH_DEF)); store.set(TH_KEY,null); applyTH(); };
 
 let actx=null;
-function audio(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); }catch(e){} return actx; }
-document.addEventListener('pointerdown',()=>{ audio(); wake(); });   // iPhone : le son doit être « débloqué » par un toucher
+function audio(){ try{ actx=actx||new (window.AudioContext||window.webkitAudioContext)(); if(actx.state!=='running') actx.resume(); }catch(e){} return actx; }
+// Annonce vocale (au choix) : dite une fois quand une température passe à l'orange ou au rouge.
+const canSay=ANDROID||!!window.speechSynthesis;      // l'app Android parle elle-même (pas de voix dans une page intégrée)
+let VOICE=canSay&&!!store.get('mfd.voix',false), voiceOk=ANDROID;
+function say(t,vol=1){ if(!VOICE) return; if(ANDROID){ bridge('say:'+t); return; }
+  try{ const u=new SpeechSynthesisUtterance(t); u.lang='fr-FR'; u.volume=vol; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){} }
+function showVoice(){ $('bVoice').textContent='ANNONCE VOCALE : '+(VOICE?'OUI':'NON'); $('bVoice').classList.toggle('sel',VOICE); }
+$('bVoice').hidden=!canSay;
+$('bVoice').onclick=()=>{ VOICE=!VOICE; store.set('mfd.voix',VOICE||null); showVoice(); say('Annonce vocale activée.'); };
+showVoice();
+document.addEventListener('pointerdown',()=>{ audio(); wake();   // iPhone : le son et la voix doivent être « débloqués » par un toucher
+  if(VOICE && !voiceOk){ voiceOk=true; say(' ',0); } });
 function beep(){
   const a=audio(); if(!a) return;
   [0,.22].forEach(d=>{ const o=a.createOscillator(), g=a.createGain(), t=a.currentTime+d;
@@ -1167,6 +1374,7 @@ function checkAlerts(){
     if(prev===2 && lvl<2 && v>c-2) lvl=2;              // 2 °C d'hystérésis : pas de clignotement autour du seuil
     if(prev>=1 && lvl===0 && v>w-2) lvl=1;
     if(lvl===2 && prev<2) muteUntil=0;                 // nouveau dépassement du rouge : le son revient
+    if(lvl>prev) say((lvl===2?'Attention ! ':'')+TH_DIT[k]+' : '+Math.round(v)+' degrés.');
     lvlPrev[k]=lvl;
     if(lvl){ msg.push(TH_NOM[k]+' '+Math.round(v)+' °C'); worst=Math.max(worst,lvl); }
   }
@@ -1225,26 +1433,38 @@ const FTB={0x01:'défaut électrique',0x02:'défaut de signal',0x04:'défaut int
   0x92:'performance incorrecte',0x93:'pas de réaction',0x94:'fonctionnement inattendu',0x95:'montage incorrect',0x96:'défaut interne du composant',
   0x97:'composant obstrué ou bloqué',0x98:'composant trop chaud'};
 function dtcName(a,b){ return 'PCBU'[a>>6]+((a>>4)&3)+(a&15).toString(16).toUpperCase()+hx(b); }
-// Réponse d'un service 03/07/0A en CAN : « 43 NN AA BB AA BB… » (plusieurs calculateurs possibles).
-function parseDTC(raw,svc){
-  const out=new Set();
-  for(const b of msgs(raw)){ if(b[0]!==svc) continue;
-    for(let k=0,p=2;k<b[1] && p+1<b.length;k++,p+=2) if(b[p]||b[p+1]) out.add(dtcName(b[p],b[p+1])); }
-  return [...out];
+// Réponses d'un service 03/07/0A en CAN : « 43 NN AA BB AA BB… » → [{c:'P0300', id:'7E8'}].
+function parseDTC(list,svc){
+  const out=new Map();
+  for(const {id,b} of list){ if(b[0]!==svc) continue;
+    for(let k=0,p=2;k<b[1] && p+1<b.length;k++,p+=2) if(b[p]||b[p+1]){ const c=dtcName(b[p],b[p+1]); out.set(c+id,{c,id}); } }
+  return [...out.values()];
 }
 const DIAG_LOG=[];
-async function exclusive(fn,label='DIAG…'){
-  if(IOS_APP){ alert('Le diagnostic se fait depuis la page web (Bluefy / Chrome) : l\'app iPhone fait l\'affichage.'); return; }
-  if(link==='wait'){ alert('La voiture ne répond pas : mettez le contact.'); return; }
-  if(link!=='live'){ alert('Connectez d\'abord l\'adaptateur OBD (onglet Réglages), contact mis.'); return; }
-  if(diagQueue.has(fn)) return;                    // double appui : ignoré ; autre demande : mise en attente
-  diagQueue.add(fn);
-  try{ return await task(async()=>{ busy=label; renderStatus(); try{ return await fn(); } finally{ await restoreElm(); } }); }
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+async function exclusive(fn,label='DIAG…',id=fn){
+  if(IOS_APP){ ask('Le diagnostic se fait depuis la page web (Bluefy / Chrome) : l\'app iPhone fait l\'affichage.'); return; }
+  if(link==='wait'){ ask('La voiture ne répond pas : mettez le contact.'); return; }
+  if(link!=='live'){ ask('Connectez d\'abord l\'adaptateur OBD (onglet Réglages), contact mis.'); return; }
+  if(diagQueue.has(id)) return;                    // double appui : ignoré ; autre demande : mise en attente
+  diagQueue.add(id);
+  const g=gen;
+  try{ return await task(async()=>{ if(g!==gen) throw new Error('liaison changée');
+    busy=label; renderStatus(); try{ return await fn(); } finally{ if(g===gen) await restoreElm(); } }); }
   catch(e){ log('Diagnostic : '+errTxt(e)); }
-  finally{ diagQueue.delete(fn); if(!diagQueue.size) busy=''; renderStatus(); }
+  finally{ diagQueue.delete(id); if(!diagQueue.size) busy=''; renderStatus(); }
 }
 const diagQueue=new Set();
-async function restoreElm(){ for(const c of ['ATAR','ATFCSM0','ATAT2','ATST32','ATSH7E0']) try{ await cmd(c,1000); }catch(e){} }
+// Après un diagnostic : retour aux réglages de lecture, puis vérification. Certains adaptateurs gardent le filtre du scan
+// (la voiture semble alors muette) : dans ce cas, on refait toute la préparation.
+async function restoreElm(){
+  for(const c of ['ATFCSM0','ATCRA','ATAR','ATH0',careful?'ATAT1':'ATAT2',careful?'ATST64':'ATST32','ATSH7E0']) await cmd(c,1000);
+  if(performance.now()-lastExt<6000 && !(oilCfg && oilCfg.ext && !oilCfg.alt)){ await cmd('1001',800); lastExt=0; }   // session étendue refermée
+  const r=await cmd('0100',1500);
+  if(parse01(r)['00'] || nrc(msgs(r),0x01)!==null) return;
+  log('L\'adaptateur n\'a pas retrouvé ses réglages : nouvelle préparation.');
+  linkUp(T.kind,T.name,T.write);
+}
 const kv=(el,rows)=>{ el.innerHTML=rows.map(([k,v,c])=>`<span>${k}</span><span class="${c||''}">${v}</span>`).join(''); };
 async function readStatus(){
   const s=parse01(await cmd('0101',2000))['01'];
@@ -1265,12 +1485,19 @@ async function readVehicle(){
   const v=(await cmd('ATRV',1000)).match(/\d+(\.\d+)?\s*V/i); if(v) rows.push(['Tension batterie',v[0].replace(/\s/g,''),parseFloat(v[0])<12.2?'ko':'ok']);
   await cmd('ATSH7E0',1000);
   const b=find(msgs(await cmd('0902',3000)),0x49,0x02);
-  if(b){ const vin=String.fromCharCode(...b.slice(3).filter(c=>c>32&&c<127)).slice(0,17); if(vin){ rows.push(['VIN',vin]); INFO.vin=vin; } }
+  if(b){ const vin=String.fromCharCode(...b.slice(3).filter(c=>c>32&&c<127)).slice(0,17); if(vin) rows.push(['VIN',esc(vin)]); }   // affiché, mais jamais mis dans le rapport
   const w=async(pid,f,nom)=>{ const x=parse01(await cmd('01'+pid,1000))[pid]; if(x&&x.length>=2) rows.push([nom,f(x[0]*256+x[1])]); };
   await w('21',x=>x+' km','Distance avec voyant allumé');
   await w('31',x=>x+' km','Distance depuis effacement des défauts');
   await w('1F',x=>Math.floor(x/60)+' min '+(x%60)+' s','Moteur tourne depuis');
   kv($('vehInfo'),rows.length?rows:[['Pas de réponse','']]);
+}
+// Question posée à tous les calculateurs antipollution (moteur, boîte…) : [{id, b}], une réponse par calculateur.
+// Les en-têtes sont affichés le temps de la question : sans eux, deux longues réponses se mélangent.
+const ECU={'7E8':'moteur','7E9':'boîte de vitesses'};
+async function askAll(req,t){
+  await cmd('ATH1',1000); const r=await cmd(req,t); await cmd('ATH0',1000); probe(req,r);
+  const h=msgsH(r); return h.length?h:msgs(r).map(b=>({id:'',b}));
 }
 async function readDtcs(){
   $('dtcList').innerHTML='<p>Lecture…</p>';
@@ -1279,17 +1506,16 @@ async function readDtcs(){
   const lists=[[0x03,0x43,'','confirmé'],[0x07,0x47,'pend','en attente'],[0x0A,0x4A,'perm','permanent']];
   let html='', total=0;
   for(const [svc,resp,cls,nom] of lists){
-    const r=await cmd(hx(svc),4000); probe(hx(svc),r);
-    for(const c of parseDTC(r,resp)){ total++;
-      DIAG_LOG.push('OBD '+nom+' : '+c);
-      html+=`<div class="dtc ${cls}"><b>${c}</b>${DTC_FR[c]||'Code '+(c[1]==='0'?'générique':'constructeur (Audi/VW)')+' : '+DTC_SYS[c[0]]}<small>${nom}</small></div>`; }
+    for(const {c,id} of parseDTC(await askAll(hx(svc),4000),resp)){ total++;
+      const de=id?' · '+(ECU[id]||'calculateur '+id):'';
+      DIAG_LOG.push('OBD '+nom+' : '+c+de);
+      html+=`<div class="dtc ${cls}"><b>${c}</b>${DTC_FR[c]||'Code '+(c[1]==='0'?'générique':'constructeur (Audi/VW)')+' : '+DTC_SYS[c[0]]}<small>${nom}${de}</small></div>`; }
   }
   $('dtcList').innerHTML=total?html:'<p style="color:var(--g)">✓ Aucun code défaut OBD.</p>';
   log('Diagnostic : '+total+' code(s) défaut OBD.');
   await readVehicle();
 }
 async function clearDtcs(){
-  if(!confirm('Effacer les codes défaut OBD ?\n\n• Moteur À L\'ARRÊT, contact mis.\n• Cela éteint le voyant mais ne répare rien : si la panne est toujours là, il se rallumera.\n• Les tests antipollution repartent à zéro (il faut rouler avant un contrôle technique).')) return;
   await cmd('ATSH7DF',1000);
   const r=await cmd('04',5000);
   log(find(msgs(r),0x44)?'Codes défaut effacés.':'Effacement refusé ('+(flat(r)||'pas de réponse')+'). Moteur à l\'arrêt, contact mis ?');
@@ -1305,6 +1531,8 @@ async function readAudi(){
   const mapA=await rd('39C0'), mapS=await rd('39C1');
   if(mapA!==null) rows.push(['Pression collecteur réelle',(mapA/1000).toFixed(2)+' bar abs']);
   if(mapS!==null) rows.push(['Pression demandée',(mapS/1000).toFixed(2)+' bar abs',mapA!==null&&mapS-mapA>150?'ko':'ok']);
+  const txt=async did=>ascii(data22(await cmd('22'+did,1500),did)), pn=await txt('F187'), sw=await txt('F189'), nm=await txt('F197');
+  if(pn||nm) rows.unshift(['Calculateur moteur',esc([pn,sw,nm].filter(Boolean).join(' · '))]);   // référence et version du logiciel, pas de numéro de série
   const wg=await rd('39A2'); if(wg!==null) rows.push(['Wastegate (fermeture)',(100-wg/100).toFixed(0)+' %']);
   if(oilCfg && oilCfg.did!=='app'){ if(oilCfg.ext) await extSession(); const b=await readDid(oilCfg.did); if(b) rows.push(['Huile ('+oilCfg.did+')',Math.round(TFORM[oilCfg.f].f(b))+' °C']); }
   rows.forEach(([k,v])=>DIAG_LOG.push('Audi '+k+' : '+v));
@@ -1319,32 +1547,70 @@ const MODULES=[
   ['15','Airbags','715','77F'], ['16','Électronique de colonne de direction','70C','776'], ['17','Combiné d\'instruments','714','77E'],
   ['19','Passerelle (gateway)','710','77A'], ['44','Direction assistée','712','77C'], ['5F','Infodivertissement (MMI)','773','7DD'],
 ];
-const ST_TXT=s=>[s&1?'actif':'', s&8?'mémorisé':'', s&4?'en attente':'', s&0x80?'voyant':''].filter(Boolean).join(', ')||'ancien';
+const ST_TXT=s=>s===undefined?'état inconnu':[s&1?'actif':'', s&8?'mémorisé':'', s&4?'en attente':'', s&0x80?'voyant':''].filter(Boolean).join(', ')||'ancien';
+const ascii=b=>b?String.fromCharCode(...b.filter(c=>c>31&&c<127)).replace(/\s+/g,' ').trim()+(b.cut?'…':''):'';
 async function scanModules(){
   const out=$('modList'), res=[];
   const show=cur=>{ out.innerHTML=res.map(m=>{
-      const head=`<div class="mod ${m.dtcs?(m.dtcs.length?'ko':'ok'):''}">${m.addr} ${m.nom} : <b>${m.dtcs?(m.dtcs.length?m.dtcs.length+' défaut(s)':'aucun défaut'):m.err}</b></div>`;
+      const n=m.n, head=`<div class="mod ${m.dtcs?(n?'ko':'ok'):''}">${m.addr} ${m.nom}${m.sys?' ('+esc(m.sys)+')':''} : <b>${m.dtcs?(n?n+' défaut(s)'+(m.cut?', liste incomplète':''):'aucun défaut'):m.err}</b></div>`;
       return head+(m.dtcs||[]).map(d=>`<div class="dtc ${d.st&1?'':'pend'}"><b>${d.code} ${hx(d.ftb)}</b>${DTC_FR[d.code]||DTC_SYS[d.code[0]]}${FTB[d.ftb]?' : '+FTB[d.ftb]:''}<small>${ST_TXT(d.st)}</small></div>`).join('');
     }).join('')+(cur?`<p>Lecture : ${cur}…</p>`:''); };
   await cmd('ATAT0',1000); await cmd('ATSTFF',1000);           // attente maximale (~1 s) : certains calculateurs sont lents
-  await cmd('ATFCSD300000',1000); await cmd('ATFCSM1',1000);   // contrôle de flux pour les réponses longues
+  let flow=null;
   for(const [addr,nom,req,resp] of MODULES){
     if(link!=='live') break;
     show(addr+' '+nom);
-    await cmd('ATSH'+req,1000); await cmd('ATCRA'+resp,1000); await cmd('ATFCSH'+req,1000);
+    for(const c of ['ATSH'+req,'ATCRA'+resp,'ATFCSH'+req]) await cmd(c,1000);
+    // Accusé de réception des réponses longues : l'ELM327 n'accepte ce mode qu'une fois l'adresse ET les données définies.
+    if(flow===null){ await cmd('ATFCSD300000',1000); const r=await cmd('ATFCSM1',1000); flow=/OK/i.test(r); probe('ATFCSM1',r);
+      if(!flow) log('Réponses longues non gérées par cet adaptateur : la liste des défauts peut être incomplète.'); }
     const r=await cmd('19028D',4000); probe(addr+' 19028D',r);
-    const ms=msgs(r), b=find(ms,0x59,0x02);
-    if(b){ const dtcs=[]; for(let p=3;p+3<b.length;p+=4) dtcs.push({code:dtcName(b[p],b[p+1]),ftb:b[p+2],st:b[p+3]}); res.push({addr,nom,dtcs}); }
-    else { const e=nrc(ms,0x19); res.push({addr,nom,err:e!==null?'refus (code '+hx(e)+')':'pas de réponse'}); }
+    const ms=msgs(r), b=find(ms,0x59,0x02), e=nrc(ms,0x19), m={addr,nom}; res.push(m);
+    if(b){ m.dtcs=[]; m.cut=b.cut; for(let p=3;p+2<b.length;p+=4) m.dtcs.push({code:dtcName(b[p],b[p+1]),ftb:b[p+2],st:b[p+3]});
+      m.n=Math.floor(((b.cut||b.length)-3)/4); }
+    else m.err=e!==null?'refus (code '+hx(e)+')':'pas de réponse';
+    if(b||e!==null){ const r2=await cmd('22F197',2000); probe(addr+' 22F197',r2); m.sys=ascii(data22(r2,'F197')); }   // nom du calculateur
   }
   show('');
-  const nd=res.reduce((a,m)=>a+(m.dtcs?m.dtcs.length:0),0), nr=res.filter(m=>m.dtcs).length;
-  res.forEach(m=>DIAG_LOG.push('Module '+m.addr+' '+m.nom+' : '+(m.dtcs?(m.dtcs.map(d=>d.code+' '+hx(d.ftb)+' ('+ST_TXT(d.st)+')').join(', ')||'aucun défaut'):m.err)));
+  const nd=res.reduce((a,m)=>a+(m.n||0),0), nr=res.filter(m=>m.dtcs).length;
+  res.forEach(m=>DIAG_LOG.push('Module '+m.addr+' '+m.nom+(m.sys?' ('+m.sys+')':'')+' : '+(m.dtcs?(m.dtcs.map(d=>d.code+' '+hx(d.ftb)+' ('+ST_TXT(d.st)+')').join(', ')||'aucun défaut')+(m.cut?' (liste incomplète, '+m.n+' en tout)':''):m.err)));
   out.insertAdjacentHTML('afterbegin',`<p>${nr} calculateur(s) ont répondu · ${nd} défaut(s). « pas de réponse » = absent sur cette voiture ou adresse différente.</p>`);
   log('Scan des calculateurs : '+nr+' réponse(s), '+nd+' défaut(s).');
+  return {nr,nd};
 }
+
+// ---------- Test complet : tout sonder d'un coup, puis proposer le rapport ----------
+// Toutes les valeurs OBD que le calculateur moteur sait donner, en brut (sert à savoir ce qu'on pourrait afficher de plus).
+const RAW=[];
+async function readAll(){
+  RAW.length=0; if(!SUP) return;
+  for(const p of [...SUP].sort()){ if(/^[02468AC]0$/.test(p)) continue;
+    const r=await cmd('01'+p,1000), b=msgs(r).find(x=>x[0]===0x41 && x[1]===parseInt(p,16)); RAW.push(p+'='+(b?b.slice(2).map(hx).join(''):flat(r)||'?')); }
+}
+async function fullTest(){
+  const bar=$('testBar'), msg=$('testMsg'), t0=performance.now(), bad=[]; let mods=null;
+  const steps=[['Température d\'huile et boost demandé',async()=>{ await autoOil(true); await probeTarget(); buildPlan(); }],
+    ['Codes défaut et véhicule',readDtcs], ['Valeurs Audi',readAudi], ['Valeurs disponibles',readAll], ['Tous les calculateurs',async()=>{ mods=await scanModules(); }]];
+  if(!bar.children.length) for(let i=0;i<steps.length*4;i++) bar.appendChild(document.createElement('i'));
+  bar.hidden=msg.hidden=false; DIAG_LOG.length=0;
+  for(const [i,[nom,fn]] of steps.entries()){
+    [...bar.children].forEach((x,k)=>x.className=k<i*4+2?'l':'');
+    msg.textContent='Étape '+(i+1)+' sur '+steps.length+' : '+nom+'…';
+    try{ await fn(); }catch(e){
+      if(link!=='live'){ msg.textContent='Test interrompu : la liaison a été coupée. Relancez-le une fois les données revenues.'; throw e; }
+      bad.push(nom); DIAG_LOG.push('Étape « '+nom+' » : '+errTxt(e)); }
+  }
+  [...bar.children].forEach(x=>x.className='l');
+  const s=Math.round((performance.now()-t0)/1000), n=$('dtcList').querySelectorAll('.dtc').length;
+  const txt='✓ Test terminé en '+s+' s.\n\n• Huile : '+(oilCfg?Math.round(S.oil)+' °C (adresse '+oilCfg.did+')':'non trouvée aux adresses connues')+
+    '\n• Boost demandé : '+(target?'disponible':'non disponible')+'\n• Codes défaut moteur / boîte : '+n+
+    '\n• Calculateurs : '+(mods?mods.nr+' ont répondu, '+mods.nd+' défaut(s)':'non lus')+(bad.length?'\n• À revoir : '+bad.join(', '):'');
+  msg.textContent=txt; log('Test complet terminé en '+s+' s.');
+  ask(txt+'\n\nEnvoyez le rapport à Claude pour qu\'il règle l\'écran sur votre voiture. Il ne contient pas le numéro VIN.','COPIER LE RAPPORT','FERMER').then(ok=>{ if(ok) copyReport(); });
+}
+$('bTest').onclick=()=>exclusive(fullTest,'TEST…');
 $('bDtcRead').onclick=()=>exclusive(readDtcs);
-$('bDtcClear').onclick=()=>exclusive(clearDtcs);
+$('bDtcClear').onclick=async()=>{ if(link!=='live' || await ask('Effacer les codes défaut OBD ?\n\n• Moteur À L\'ARRÊT, contact mis.\n• Cela éteint le voyant mais ne répare rien : si la panne est toujours là, il se rallumera.\n• Les tests antipollution repartent à zéro (il faut rouler avant un contrôle technique).','EFFACER','ANNULER')) exclusive(clearDtcs); };
 $('bAudiRead').onclick=()=>exclusive(readAudi);
 $('bModScan').onclick=()=>exclusive(scanModules,'SCAN…');
 
@@ -1356,30 +1622,40 @@ function report(){
     'Appareil : '+navigator.userAgent,
     'Mode : '+(ANDROID?'app Android':IOS_APP?'app iPhone':'page web')+' · état : '+link+(T.kind?' · liaison '+T.kind+' ('+T.name+')':''),
     'Adaptateur : '+(INFO.elm||'?')+(INFO.desc?' / '+INFO.desc:'')+' · protocole : '+(INFO.proto||'?'),
+    ...(INFO.ble?['Bluetooth : '+INFO.ble]:[]),
     'PID fournis : '+(SUP?[...SUP].join(' '):'?'),
-    'Lecture groupée : '+(multi?'oui':'non')+' · réponse rapide : '+(fastReply?'oui':'non')+' · '+rate.toFixed(1)+' lectures/s',
+    'Lecture groupée : '+(multi?'oui':'non')+' · réponse rapide : '+(fastReply?'oui':'non')+' · '+rate.toFixed(1)+' lectures/s'+(careful?' · mode prudent':''),
+    'Réponses : '+STAT.n+' lues, '+(STAT.n?Math.round(STAT.ms/STAT.n):0)+' ms en moyenne, '+Math.round(STAT.max)+' ms au pire · délais dépassés : '+STAT.out+' · en retard : '+STAT.late,
+    'Écran : '+innerWidth+'×'+innerHeight+' · reste allumé : '+(awake||'?'),
     'Huile : '+(oilCfg?JSON.stringify(oilCfg):'non trouvée')+' · boost demandé : '+(target?'oui':'non')+' · pression atmo : '+baro+' kPa',
     'Valeurs : '+KEYS.map(k=>k+'='+v(k)).join(' '),
     '', '— Sondages —', ...PROBES,
+    ...(RAW.length?['', '— Valeurs OBD brutes —', RAW.join(' ')]:[]),
     '', '— Diagnostic —', ...(DIAG_LOG.length?DIAG_LOG:['(pas encore lancé)']),
     '', '— Journal —', ...LOG.slice(0,80)].join('\n');
 }
-$('bReport').onclick=async()=>{
+async function copyText(txt){
+  try{ await Promise.race([navigator.clipboard.writeText(txt), sleep(1500).then(()=>{ throw new Error('délai'); })]); return true; }catch(e){}   // certains navigateurs ne rendent jamais la main
+  const ta=document.createElement('textarea'); ta.value=txt; ta.readOnly=true; ta.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px'; document.body.appendChild(ta);
+  let ok=false; try{ ta.focus({preventScroll:true}); ta.setSelectionRange(0,txt.length); ok=document.execCommand('copy'); }catch(e){}
+  ta.remove(); return ok;
+}
+async function copyReport(){
   const txt=report(), ta=$('repText'), msg=$('repMsg');
-  ta.value=txt; ta.hidden=false;
-  let ok=false;
-  try{ await Promise.race([navigator.clipboard.writeText(txt), sleep(1500).then(()=>{ throw new Error('délai'); })]); ok=true; }catch(e){}   // certains navigateurs ne rendent jamais la main
-  if(!ok){ try{ ta.focus(); ta.select(); ok=document.execCommand('copy'); }catch(e){} }
+  ta.value=txt; ta.hidden=false; msg.textContent='';
+  const ok=await copyText(txt);
   msg.textContent=ok?'✓ Rapport copié : collez-le dans la conversation.':'Copie automatique impossible : sélectionnez le texte ci-dessous et copiez-le.';
-};
-if(navigator.share){ $('bShare').hidden=false;
-  $('bShare').onclick=async()=>{ try{ await navigator.share({title:'Rapport MFD A4',text:report()}); }catch(e){} }; }
+  msg.scrollIntoView({block:'center'});
+}
+$('bReport').onclick=copyReport;
+if(navigator.share || ANDROID){ $('bShare').hidden=false;
+  $('bShare').onclick=async()=>{ if(ANDROID) bridge('share:'+report()); else try{ await navigator.share({title:'Rapport MFD A4',text:report()}); }catch(e){} }; }
 
 // ================================================================ API pour les apps (iPhone / CarPlay, Android)
 const CAR_PAGES=['p-mon','p-graph','p-lap'];
 window.MFD={
   // App iPhone : elle lit l'OBD elle-même et envoie les valeurs décodées 10 fois par seconde (null = pas de valeur).
-  set(v){ if(link!=='native'){ setLink('native'); resetPeaks(); }
+  set(v){ if(link!=='native') setLink('native');
     if(fin(v.oil) && !oilCfg){ oilCfg={did:'app',f:'k10'}; applyCard4(); }   // huile lue par l'app
     for(const k of KEYS) if(k in v) S[k]=(v[k]===null)?NaN:+v[k];
     if(fin(v.speed)) perfSample(S.speed,performance.now()); },
@@ -1388,11 +1664,11 @@ window.MFD={
     if(s==='idle'){ if(link!=='demo') startDemo(); return; }
     if(s!=='connecting' && s!=='wait' && s!=='lost') return;
     if(link!==s) setLink(s);
-    if(s==='wait') S.volt=fin(v)?v:NaN;
+    if(s==='wait') put('volt',fin(v)?v:NaN);
   },
   source(on){ if(!on && link==='native'){ setLink('lost'); log('L\'app ne reçoit plus de données OBD : reconnexion automatique…'); } },
   // App Android : elle ne fait que transporter les octets ; la page dialogue elle-même avec l'ELM327.
-  connecting(){ if(link==='demo'||link==='lost') setLink('connecting'); },
+  connecting(){ T.write=null; gen++; stopWait(); setLink('connecting'); },   // l'ancienne liaison, s'il y en avait une, est fermée
   linkUp(name){ linkUp('android',name||'adaptateur',t=>bridge('tx:'+t)); },
   linkDown(reason){ if(T.kind==='android') linkDown(reason||'Adaptateur déconnecté : reconnexion automatique…'); else if(link==='connecting') setLink('lost'); },
   rx(t){ rx(t); },
@@ -1401,7 +1677,7 @@ window.MFD={
   nextPage(){ const cur=document.querySelector('main.active').id;
     const i=CAR_PAGES.indexOf(cur); showPage(CAR_PAGES[(i+1)%CAR_PAGES.length]); },
   chrono(){ if(!$('p-lap').classList.contains('active')) showPage('p-lap'); run?chronoLap():chronoStart(); },
-  chronoStop(){ run=false; },
+  chronoStop(){ setRun(false); },
   chronoReset,
   version:VERSION,
 };

@@ -1,32 +1,40 @@
 package fr.perso.mfd
 
 import android.Manifest
+import android.annotation.TargetApi
 import android.app.Activity
 import android.app.AlertDialog
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Affiche index.html en plein écran. La page dialogue elle-même avec l'adaptateur ELM327 (comme la version web) :
  * l'app lui fournit seulement la liaison (Bluetooth LE, Bluetooth classique ou Wi-Fi) via l'objet « MFDAndroid ».
  *
- * Page → app : MFDAndroid.postMessage("ready" | "connect" | "connectWifi" | "disconnect" | "reconnect" | "tx:<commande>")
+ * Page → app : MFDAndroid.postMessage("ready" | "connect" | "connectWifi" | "disconnect" | "reconnect" | "tx:<commande>"
+ *              | "share:<rapport>" | "say:<annonce vocale>")
  * App → page : MFD.connecting(), MFD.linkUp(nom), MFD.linkDown(raison), MFD.rx(octets reçus), MFD.log(message)
  */
 class MainActivity : Activity() {
@@ -34,6 +42,18 @@ class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private var ready = false              // la page a fini de démarrer (window.MFD existe)
     private var afterPermission: (() -> Unit)? = null
+    private var tts: TextToSpeech? = null
+
+    /** Bluetooth activé après le lancement (démarrage du boîtier) ou coupé puis remis : la liaison suit. */
+    private val bluetoothState = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (missingPermissions().isNotEmpty()) return
+            when (i.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1)) {
+                BluetoothAdapter.STATE_ON -> OBD.bluetoothChanged(true)
+                BluetoothAdapter.STATE_TURNING_OFF -> OBD.bluetoothChanged(false)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,9 +65,19 @@ class MainActivity : Activity() {
         web.settings.domStorageEnabled = true      // réglages, records, seuils d'alerte…
         web.settings.allowFileAccess = true
         web.settings.mediaPlaybackRequiresUserGesture = false   // bip des alertes
+        web.settings.textZoom = 100                             // la taille de texte d'Android ne déforme pas l'écran
         web.addJavascriptInterface(Bridge(), "MFDAndroid")
+        web.webChromeClient = WebChromeClient()
         web.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) { ready = false }
+
+            /** Page arrêtée par Android (mémoire insuffisante) : relancée ; la liaison avec l'adaptateur est gardée. */
+            @TargetApi(26)
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                ready = false
+                main.post { if (!isFinishing) recreate() }
+                return true
+            }
         }
         setContentView(web)
         web.loadUrl("file:///android_asset/index.html")
@@ -59,6 +89,7 @@ class MainActivity : Activity() {
         OBD.onLog = { m -> js("MFD.log(${JSONObject.quote(m)})") }
         OBD.onDevices = { list -> chooseDevice(list) }
 
+        registerReceiver(bluetoothState, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         // Au lancement : demande les autorisations Bluetooth puis se reconnecte au dernier adaptateur.
         withPermissions { OBD.autoConnect() }
     }
@@ -70,7 +101,9 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         OBD.onData = null; OBD.onLink = null; OBD.onConnecting = null; OBD.onLog = null; OBD.onDevices = null
+        unregisterReceiver(bluetoothState)
         if (isFinishing) OBD.disconnect(false)   // app fermée : libère l'adaptateur (il reste mémorisé)
+        tts?.shutdown(); tts = null
         web.destroy()
         super.onDestroy()
     }
@@ -98,8 +131,28 @@ class MainActivity : Activity() {
                     m == "connectWifi" -> OBD.connectWifi()
                     m == "disconnect" -> OBD.disconnect(true)
                     m == "reconnect" -> OBD.reconnect()
+                    m.startsWith("share:") -> share(m.substring(6))
+                    m.startsWith("say:") -> say(m.substring(4))
                 }
             }
+        }
+    }
+
+    /** Envoi du rapport technique par e-mail, messagerie… */
+    private fun share(text: String) {
+        val i = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "Rapport MFD A4").putExtra(Intent.EXTRA_TEXT, text)
+        try { startActivity(Intent.createChooser(i, "Envoyer le rapport")) }
+        catch (e: Exception) { js("MFD.log(${JSONObject.quote("Partage impossible : ${e.message}")})") }
+    }
+
+    /** Annonce vocale d'une alerte de température (la page web n'a pas de voix dans une app Android). */
+    private fun say(text: String) {
+        val voice = tts
+        if (voice != null) { voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mfd"); return }
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) { tts?.language = Locale.FRENCH; tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "mfd") }
+            else { tts = null; js("MFD.log(${JSONObject.quote("Aucune voix installée sur cet appareil Android.")})") }
         }
     }
 
@@ -122,9 +175,10 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
 
+    private fun missingPermissions() = neededPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+
     private fun withPermissions(action: () -> Unit) {
-        if (Build.VERSION.SDK_INT < 23) { action(); return }
-        val missing = neededPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        val missing = missingPermissions()
         if (missing.isEmpty()) { action(); return }
         afterPermission = action
         requestPermissions(missing.toTypedArray(), 1)

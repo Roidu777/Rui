@@ -11,19 +11,28 @@
     obdBlockedInExt: false,// le calculateur refuse le mode 01 en session étendue
     target: true,          // boost demandé (22 39C1) disponible
     water: 90,             // température d'eau (°C)
+    oil: 92,               // température d'huile (°C), null = le calculateur ne la donne plus
     accelAt: null,         // secondes : 0 km/h jusque-là, puis +14 km/h par seconde (0-100 en 7,14 s)
     latency: 12,           // délai de réponse (ms)
+    wait: 0,               // attente supplémentaire (ms) quand la question n'a pas le suffixe « 1 », comme un vrai ELM327
     mtu: 20,               // taille des paquets Bluetooth
+    flow: true,            // l'adaptateur connaît le contrôle de flux manuel (ATFCSM1)
+    stickyFilter: false,   // clone qui ignore ATAR et « ATCRA » sans adresse : le filtre reste jusqu'à ATZ
+    hang: 0,               // nombre de connexions Bluetooth qui ne se terminent jamais
+    known: false,          // le navigateur garde l'autorisation de l'adaptateur (getDevices)
+    bluefy: false,         // commande de Bluefy pour garder l'écran allumé (setScreenDimEnabled)
     androidAuto: false,    // app Android : reconnexion automatique au lancement
     elm: 'ELM327 v1.5',
   }, window.__SIM_CFG || {});
   const t0 = performance.now();
-  const sim = window.__sim = { cfg, cmds: [], msgs: [], header: '7DF', auto: false, searched: false, ext: -1e9, cleared: false,
-    gattUp: false, refuseUntil: 0, andUp: false };
+  const sim = window.__sim = { cfg, cmds: [], msgs: [], said: [], dim: null, searched: false, ext: -1e9, cleared: false,
+    gattUp: false, refuseUntil: 0, andUp: false, hang: cfg.hang, stall: 0 };
   const H = n => n.toString(16).toUpperCase().padStart(2, '0');
+  const txt = s => [...s].map(ch => ch.charCodeAt(0));
+  const VIN = 'WAUZZZF40KA012345';
 
   // ------------------------------------------------------------ La voiture
-  const SUP = ['01', '04', '05', '0B', '0C', '0D', '0F', '11', '1F', '20', '21', '31', '33'];
+  const SUP = ['01', '04', '05', '0B', '0C', '0D', '0F', '11', '1F', '20', '21', '31', '33', '40', '42', '60', '62'];
   function bitmap(base) {
     const b = [0, 0, 0, 0];
     for (const p of SUP) { const n = parseInt(p, 16) - base - 1; if (n >= 0 && n < 32) b[n >> 3] |= 0x80 >> (n & 7); }
@@ -33,13 +42,17 @@
     const s = (performance.now() - t0) / 1000;
     const speed = cfg.accelAt == null ? 50 : (s < cfg.accelAt ? 0 : Math.min(130, Math.floor((s - cfg.accelAt) * 14)));
     return { rpm: 2500 + 1200 * Math.sin(s * 0.8), map: 161 + 50 * Math.sin(s * 0.8), thr: 45 + 35 * Math.sin(s * 0.8),
-      speed, water: cfg.water, iat: 35, load: 55, baro: 101, oil: 92 };
+      speed, water: cfg.water, iat: 35, load: 55, baro: 101, oil: cfg.oil };
   }
   function pid(p) {
     const c = car();
     switch (p) {
       case '00': return bitmap(0);
       case '20': return bitmap(0x20);
+      case '40': return bitmap(0x40);
+      case '60': return bitmap(0x60);
+      case '42': return [0x37, 0x14];
+      case '62': return [0x91];
       case '01': return sim.cleared ? [0x00, 0x07, 0x65, 0x00] : [0x83, 0x07, 0x65, 0x21];
       case '04': return [Math.round(c.load * 255 / 100)];
       case '05': return [c.water + 40];
@@ -68,7 +81,9 @@
     if (svc === '22') {
       const did = req.slice(2, 6), oil = Math.round((c.oil + 273.1) * 10), map = Math.round(c.map * 10);
       const D = {
-        '202F': (!cfg.oilExtOnly || extOn) ? [oil >> 8, oil & 255] : null,
+        '202F': c.oil != null && (!cfg.oilExtOnly || extOn) ? [oil >> 8, oil & 255] : null,
+        '2030': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],   // réponse longue (plusieurs trames) au milieu de la recherche d'huile
+        'F187': txt('8W0907115T '), 'F189': txt('0003'), 'F197': txt('R4 2.0l TFSI '), 'F190': txt(VIN),
         '39C0': [map >> 8, map & 255], '39C1': cfg.target ? [(map + 100) >> 8, (map + 100) & 255] : null,
         '200A': [0, 0], '200B': [0xFF, 0x9C], '200C': [0xFE, 0xD4], '200D': [0, 0], '2004': [0x03, 0xE8], '39A2': [0x1F, 0x40],
       };
@@ -81,7 +96,7 @@
     if (req === '07') return sim.cleared ? [0x47, 0x00] : [0x47, 0x01, 0x22, 0x99];                           // P2299
     if (req === '0A') return [0x4A, 0x00];
     if (req === '04') { sim.cleared = true; return [0x44]; }
-    if (req === '0902') return [0x49, 0x02, 0x01, ...[...'WAUZZZF40KA012345'].map(ch => ch.charCodeAt(0))];
+    if (req === '0902') return [0x49, 0x02, 0x01, ...txt(VIN)];
     if (req.startsWith('1902')) return sim.cleared ? [0x59, 0x02, 0xFF] : [0x59, 0x02, 0xFF, 0x03, 0x01, 0x00, 0x09];   // P0301 00
     return [0x7F, parseInt(svc, 16), 0x11];
   }
@@ -97,45 +112,78 @@
   const MODULES = { '7E1': [], '713': dtc('C1006', 0x12, 0x08), '710': [...dtc('U1123', 0x00, 0x08), ...dtc('B1234', 0x13, 0x09)], '715': [], '714': [], '746': [] };
   function module(hdr, req) {
     const d = MODULES[hdr]; if (!d) return null;
-    return req.startsWith('1902') ? [0x59, 0x02, 0xFF, ...d] : [0x7F, parseInt(req.slice(0, 2), 16), 0x11];
+    if (req.startsWith('1902')) return [0x59, 0x02, 0xFF, ...d];
+    if (req === '22F197') return [0x62, 0xF1, 0x97, ...txt('MODULE_' + hdr + '  ')];
+    if (req === '22F190') return [0x62, 0xF1, 0x90, ...txt(VIN)];
+    return [0x7F, parseInt(req.slice(0, 2), 16), 0x11];
   }
 
   // ------------------------------------------------------------ L'adaptateur ELM327
-  function format(b) {   // messages longs : trames ISO-TP comme l'affiche un ELM327 (en-têtes masqués)
-    const hex = b.map(H);
-    if (b.length <= 7) return hex.join(' ');
-    const lines = [b.length.toString(16).toUpperCase().padStart(3, '0'), '0: ' + hex.slice(0, 6).join(' ')];
-    for (let i = 6, n = 1; i < b.length; i += 7, n++) {
-      const part = hex.slice(i, i + 7); while (part.length < 7) part.push('00');
-      lines.push((n % 16).toString(16).toUpperCase() + ': ' + part.join(' '));
+  // Comportement d'après la documentation de l'ELM327 : écho et espaces au démarrage, en-têtes masqués, réponses de plusieurs
+  // calculateurs mélangées, et ATFCSM1 refusé (« ? ») tant que ATFCSH et ATFCSD n'ont pas été donnés.
+  function reset() { Object.assign(sim, { header: '7DF', auto: false, echo: true, spaces: true, headers: false, filter: null, fc: 0, fcsh: '', fcsd: '' }); }
+  reset();
+  const rid = h => (parseInt(h, 16) + (h.startsWith('7E') ? 8 : 0x6A)).toString(16).toUpperCase();   // adresse de réponse d'un calculateur
+  function frames(b) {   // trames CAN : une seule jusqu'à 7 octets, sinon ISO-TP (10 LL…, 21…, 22…)
+    if (b.length <= 7) return [[b.length, ...b]];
+    const f = [[0x10 | b.length >> 8, b.length & 255, ...b.slice(0, 6)]];
+    for (let i = 6, n = 1; i < b.length; i += 7, n++) { const p = b.slice(i, i + 7); while (p.length < 7) p.push(0xAA); f.push([0x20 | n & 15, ...p]); }
+    return f;
+  }
+  function line(id, f) {
+    const sp = sim.spaces ? ' ' : '', hex = a => a.map(H).join(sp);
+    if (sim.headers) { const p = f.slice(); while (p.length < 8) p.push(0xAA); return id + sp + hex(p); }
+    const t = f[0] >> 4;
+    if (t === 0) return hex(f.slice(1));
+    if (t === 1) return ((f[0] & 15) * 256 + f[1]).toString(16).toUpperCase().padStart(3, '0') + '\r0:' + sp + hex(f.slice(2));
+    return (f[0] & 15).toString(16).toUpperCase() + ':' + sp + hex(f.slice(1));
+  }
+  function show(list, count) {   // les trames des calculateurs arrivent entremêlées ; « count » : nombre de trames attendues
+    const q = [], out = [];
+    for (const { id, b } of list) {
+      if (sim.filter && sim.filter !== id) continue;
+      const f = frames(b), ok = sim.fc ? sim.fcsh === sim.header && /^30/.test(sim.fcsd) : id.startsWith('7E');
+      q.push({ id, f: ok ? f : f.slice(0, 1) });      // sans accusé de réception correct, le calculateur n'envoie pas la suite
     }
-    return lines.join('\r');
+    while (q.some(x => x.f.length)) for (const x of q) if (x.f.length) out.push(line(x.id, x.f.shift()));
+    return (count ? out.slice(0, count) : out).join('\r') || 'NO DATA';
+  }
+  function at(a) {
+    if (a === 'Z') { reset(); return '\r' + cfg.elm; }
+    if (a === 'I') return cfg.elm;
+    if (a === '@1') return 'OBDII to RS232 Interpreter';
+    if (a === 'RV') return (cfg.ignition ? 14.1 : 12.4).toFixed(1) + 'V';
+    if (a === 'DPN') return 'A6';
+    if (a.startsWith('SP')) { sim.auto = a === 'SP0'; sim.searched = false; return 'OK'; }
+    if (/^SH[0-9A-F]{3}$/.test(a)) { sim.header = a.slice(2); return 'OK'; }
+    if (/^E[01]$/.test(a)) { sim.echo = a === 'E1'; return 'OK'; }
+    if (/^S[01]$/.test(a)) { sim.spaces = a === 'S1'; return 'OK'; }
+    if (/^H[01]$/.test(a)) { sim.headers = a === 'H1'; return 'OK'; }
+    if (/^CRA[0-9A-F]{3}$/.test(a)) { sim.filter = a.slice(3); return 'OK'; }
+    if (a === 'AR' || a === 'CRA') { if (cfg.stickyFilter) return '?'; sim.filter = null; return 'OK'; }
+    if (a.startsWith('FC') && !cfg.flow) return '?';
+    if (/^FCSH[0-9A-F]{3}$/.test(a)) { sim.fcsh = a.slice(4); return 'OK'; }
+    if (/^FCSD[0-9A-F]{2,10}$/.test(a)) { sim.fcsd = a.slice(4); return 'OK'; }
+    if (a === 'FCSM1') { if (!sim.fcsh || !sim.fcsd) return '?'; sim.fc = 1; return 'OK'; }
+    if (a === 'FCSM0') { sim.fc = 0; return 'OK'; }
+    return /^(L[01]|AT[012]|ST[0-9A-F]{2})$/.test(a) ? 'OK' : '?';
   }
   function answer(c) {
     c = c.replace(/\s+/g, '').toUpperCase(); sim.cmds.push(c);
-    if (c.startsWith('AT')) {
-      const a = c.slice(2);
-      if (a === 'Z') { sim.header = '7DF'; sim.auto = false; return '\r' + cfg.elm; }
-      if (a === 'I') return cfg.elm;
-      if (a === '@1') return 'OBDII to RS232 Interpreter';
-      if (a === 'RV') return (cfg.ignition ? 14.1 : 12.4).toFixed(1) + 'V';
-      if (a === 'DPN') return 'A6';
-      if (a.startsWith('SH')) { sim.header = a.slice(2); return 'OK'; }
-      if (a.startsWith('SP')) { sim.auto = a === 'SP0'; sim.searched = false; return 'OK'; }
-      if (/^(E[01]|L[01]|S[01]|H[01]|AT[012]|ST[0-9A-F]{2}|CRA[0-9A-F]*|AR|FCSH[0-9A-F]+|FCSD[0-9A-F]+|FCSM[01]|D|WS)$/.test(a)) return 'OK';
-      return '?';
-    }
-    if (!/^[0-9A-F]+$/.test(c)) return '?';
-    let req = c;
-    if (req.length % 2) { if (!cfg.fastReply) return '?'; req = req.slice(0, -1); }
-    let pre = '';
-    if (sim.auto && !sim.searched) { pre = 'SEARCHING...\r'; sim.searched = cfg.ignition; }
+    const echo = sim.echo ? c + '\r' : '';
+    if (c.startsWith('AT')) return echo + at(c.slice(2));
+    if (!/^[0-9A-F]+$/.test(c)) return echo + '?';
+    let req = c, count = 0;
+    if (req.length % 2) { if (!cfg.fastReply) return echo + '?'; count = parseInt(req.slice(-1), 16); req = req.slice(0, -1); }
+    sim.slow = count ? 0 : cfg.wait;
+    let pre = echo;
+    if (sim.auto && !sim.searched) { pre += 'SEARCHING...\r'; sim.searched = cfg.ignition; }
     if (!cfg.ignition) return pre + (sim.auto ? 'UNABLE TO CONNECT' : 'NO DATA');
-    const out = [];
-    if (sim.header === '7DF') { const e = engine(req), g = gearbox(req); if (e) out.push(e); if (g) out.push(g); }
-    else if (sim.header === '7E0') { const e = engine(req); if (e) out.push(e); }
-    else { const m = module(sim.header, req); if (m) out.push(m); }
-    return pre + (out.length ? out.map(format).join('\r') : 'NO DATA');
+    const list = [], add = (id, b) => { if (b) list.push({ id, b }); };
+    if (sim.header === '7DF') { add('7E8', engine(req)); add('7E9', gearbox(req)); }
+    else if (sim.header === '7E0') add('7E8', engine(req));
+    else add(rid(sim.header), module(sim.header, req));
+    return pre + show(list, count);
   }
   let inBuf = '';
   function onWrite(text) {
@@ -143,22 +191,35 @@
     let k;
     while ((k = inBuf.indexOf('\r')) >= 0) {
       const c = inBuf.slice(0, k); inBuf = inBuf.slice(k + 1);
-      if (c.trim()) sim.reply(answer(c) + '\r\r>');
+      if (c.trim()) { sim.slow = 0; reply(answer(c) + '\r\r>'); }
     }
   }
+  // Les réponses partent dans l'ordre. sim.stall = N : la prochaine est retenue N ms de plus (liaison ralentie) ;
+  // les suivantes arrivent alors une par une, ou d'un seul coup si sim.burst.
+  const queue = []; let sending = false, last = 0;
+  async function reply(text) {
+    queue.push({ text, at: performance.now() + cfg.latency + (sim.slow || 0) + sim.stall }); sim.stall = 0;
+    if (sending) return; sending = true;
+    while (queue.length) {
+      const { text, at } = queue.shift(), w = Math.max(at, sim.burst ? 0 : last + cfg.latency) - performance.now();
+      if (w > 0) await new Promise(r => setTimeout(r, w));
+      await sim.send(text); last = performance.now();
+    }
+    sending = false;
+  }
+  // Redémarrage inattendu de l'adaptateur (chute de tension au démarrage du moteur) : message d'accueil et réglages perdus.
+  sim.reboot = () => { queue.length = 0; reset(); reply('\r\r' + cfg.elm + '\r\r>'); };
 
   // ------------------------------------------------------------ Liaisons
   if (cfg.transport === 'ble') {
     const notifyL = [], discL = [];
-    sim.reply = text => {
-      const bytes = new TextEncoder().encode(text); let i = 0;
-      const step = () => {
-        if (!sim.gattUp) return;
-        const chunk = bytes.slice(i, i + cfg.mtu); i += cfg.mtu;
-        notifyL.forEach(f => f({ target: { value: new DataView(chunk.buffer) } }));
-        if (i < bytes.length) setTimeout(step, 2);
-      };
-      setTimeout(step, cfg.latency);
+    sim.send = async text => {
+      const bytes = new TextEncoder().encode(text);
+      for (let i = 0; i < bytes.length && sim.gattUp; i += cfg.mtu) {
+        if (i) await new Promise(r => setTimeout(r, 2));
+        const chunk = bytes.slice(i, i + cfg.mtu);
+        if (sim.gattUp) notifyL.forEach(f => f({ target: { value: new DataView(chunk.buffer) } }));
+      }
     };
     const notifyChar = { uuid: '0000fff1-0000-1000-8000-00805f9b34fb', properties: { notify: true },
       addEventListener: (t, f) => { if (!notifyL.includes(f)) notifyL.push(f); }, startNotifications: async () => {} };
@@ -171,6 +232,7 @@
       gatt: {
         get connected() { return sim.gattUp; },
         connect: async () => {
+          if (sim.hang > 0) { sim.hang--; return new Promise(() => {}); }
           await new Promise(r => setTimeout(r, 60));
           if (performance.now() < sim.refuseUntil) throw new Error('NetworkError: Connection failed for unknown reason.');
           sim.gattUp = true; return server;
@@ -178,15 +240,18 @@
         disconnect() { if (sim.gattUp) { sim.gattUp = false; setTimeout(() => discL.forEach(f => f()), 5); } },
       },
       addEventListener: (t, f) => { if (t === 'gattserverdisconnected') discL.push(f); } };
-    Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => device } });
+    const bt = { requestDevice: async () => { sim.msgs.push('liste'); return device; } };
+    if (cfg.known) bt.getDevices = async () => [device];
+    if (cfg.bluefy) bt.setScreenDimEnabled = async v => { sim.dim = v; };
+    Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: bt });
     // Coupure (adaptateur débranché / hors de portée) : reconnexion refusée pendant « ms ».
     sim.drop = ms => { sim.refuseUntil = performance.now() + ms; if (sim.gattUp) { sim.gattUp = false; discL.forEach(f => f()); } };
   }
   if (cfg.transport === 'android') {
-    sim.reply = text => setTimeout(() => { if (sim.andUp) window.MFD.rx(text); }, cfg.latency);
+    sim.send = async text => { if (sim.andUp) window.MFD.rx(text); };
     const up = () => { sim.andUp = true; window.MFD.linkUp('OBD BLE'); };
     window.MFDAndroid = { postMessage(m) {
-      sim.msgs.push(m.startsWith('tx:') ? 'tx' : m);
+      if (!m.startsWith('tx:')) sim.msgs.push(m);
       if (m === 'ready') { if (cfg.androidAuto) setTimeout(() => { window.MFD.connecting(); setTimeout(up, 200); }, 50); }
       else if (m === 'connect') setTimeout(up, 200);
       else if (m === 'disconnect') sim.andUp = false;
@@ -198,4 +263,5 @@
   if (cfg.transport === 'ios') {
     window.webkit = { messageHandlers: { mfd: { postMessage(m) { sim.msgs.push(m); } } } };
   }
+  if (window.speechSynthesis) window.speechSynthesis.speak = u => { if (u.volume > 0) sim.said.push(u.text); };   // annonces vocales
 })();
