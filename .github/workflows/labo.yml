@@ -8,7 +8,7 @@ concurrency: { group: labo-carplay, cancel-in-progress: true }
 jobs:
   labo:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 150
     defaults: { run: { working-directory: ecran-mfd-a4 } }
     steps:
       - uses: actions/checkout@v4
@@ -24,3 +24,17 @@ jobs:
       - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-4, path: ecran-mfd-a4/captures4, retention-days: 3 } }
       - { name: Étape 5, run: bash labo/attendre.sh 5 }
       - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-5, path: ecran-mfd-a4/captures5, retention-days: 3 } }
+      - { name: Étape 6, run: bash labo/attendre.sh 6 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-6, path: ecran-mfd-a4/captures6, retention-days: 3 } }
+      - { name: Étape 7, run: bash labo/attendre.sh 7 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-7, path: ecran-mfd-a4/captures7, retention-days: 3 } }
+      - { name: Étape 8, run: bash labo/attendre.sh 8 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-8, path: ecran-mfd-a4/captures8, retention-days: 3 } }
+      - { name: Étape 9, run: bash labo/attendre.sh 9 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-9, path: ecran-mfd-a4/captures9, retention-days: 3 } }
+      - { name: Étape 10, run: bash labo/attendre.sh 10 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-10, path: ecran-mfd-a4/captures10, retention-days: 3 } }
+      - { name: Étape 11, run: bash labo/attendre.sh 11 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-11, path: ecran-mfd-a4/captures11, retention-days: 3 } }
+      - { name: Étape 12, run: bash labo/attendre.sh 12 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-12, path: ecran-mfd-a4/captures12, retention-days: 3 } }
