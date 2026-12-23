@@ -39,30 +39,27 @@ function Lance($nom,$exe,$options){
   Dire "  $nom : suivez la fenêtre qui s'ouvre (Suivant, Installer, Terminer)." Yellow
   if($exe -like '*msiexec*'){ Start-Process $exe -ArgumentList ($options -notlike '/q*') -Wait } else { Start-Process $exe -Wait }
 }
-# Sort un fichier de l'installateur d'iTunes, qui est une archive « cab » collée derrière un petit programme.
-function Extrait($exe,$nom){
+# Sort les paquets (.msi) d'un installateur d'Apple, qui est une archive « cab » collée derrière un petit programme.
+# Lancé sans questions, cet installateur oublie le pilote de l'iPhone et deux composants sans lesquels iCloud échoue (code 1603).
+function Extrait($exe){
   $cab=Join-Path $tmp 'apple.cab'; $b=New-Object byte[] 8MB; $f=[IO.File]::OpenRead($exe); $s=[IO.File]::Create($cab)
   try{
     $n=$f.Read($b,0,$b.Length); $i=[Text.Encoding]::GetEncoding(28591).GetString($b,0,$n).IndexOf("MSCF`0`0`0`0",[StringComparison]::Ordinal)
     if($i -ge 0){ $reste=[long][BitConverter]::ToUInt32($b,$i+8); $f.Position=$i }
     while($reste -gt 0){ $n=$f.Read($b,0,[int][Math]::Min($reste,$b.Length)); if($n -le 0){ break }; $s.Write($b,0,$n); $reste-=$n }
   }finally{ $f.Close(); $s.Close() }
-  & "$env:SystemRoot\System32\expand.exe" $cab "-F:$nom" $tmp | Out-Null
-  Join-Path $tmp $nom
+  & "$env:SystemRoot\System32\expand.exe" $cab '-F:*.msi' $tmp | Out-Null
 }
+function Paquet($nom,$fichier){ Lance $nom "$env:SystemRoot\System32\msiexec.exe" '/i',"`"$(Join-Path $tmp $fichier)`"",'/qn','/norestart' }
 # iTunes (avec le pilote qui permet au PC de voir l'iPhone) et iCloud : partie qui demande les droits d'administrateur.
 function Apple {
   if(-not (Installe 'Apple Mobile Device Support') -or -not (Installe 'iTunes')){
-    $exe=Telecharge 'iTunes' 'https://www.apple.com/itunes/download/win64' 'iTunes64Setup.exe' 'Apple Inc'
-    if(-not (Installe 'iTunes')){ Lance 'iTunes' $exe '/qn','/norestart' }
-    if(-not (Installe 'Apple Mobile Device Support')){        # oublié par l'installation automatique d'iTunes
-      $m=Extrait $exe 'AppleMobileDeviceSupport64.msi'
-      if(Test-Path $m){ Lance 'Pilote de l''iPhone' "$env:SystemRoot\System32\msiexec.exe" '/i',"`"$m`"",'/qn','/norestart' }
-    }
+    Extrait (Telecharge 'iTunes' 'https://www.apple.com/itunes/download/win64' 'iTunes64Setup.exe' 'Apple Inc')
+    Paquet 'Pilote de l''iPhone' 'AppleMobileDeviceSupport64.msi'; Paquet 'iTunes' 'iTunes64.msi'
   }
   if(-not (Installe 'iCloud')){
-    $exe=Telecharge 'iCloud' 'https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe' 'iCloudSetup.exe' 'Apple Inc'
-    Lance 'iCloud' $exe '/qn','/norestart'
+    Extrait (Telecharge 'iCloud' 'https://updates.cdn-apple.com/2020/windows/001-39935-20200911-1A70AA56-F448-11EA-8CC0-99D41950005E/iCloudSetup.exe' 'iCloudSetup.exe' 'Apple Inc')
+    Paquet 'Composant 1 d''iCloud' 'AppleApplicationSupport.msi'; Paquet 'Composant 2 d''iCloud' 'AppleApplicationSupport64.msi'; Paquet 'iCloud' 'iCloud64.msi'
   }
   Get-Service 'Apple Mobile Device Service' -ErrorAction SilentlyContinue | Where-Object { $_.Status -ne 'Running' } | Start-Service -ErrorAction SilentlyContinue
 }
@@ -105,14 +102,13 @@ try{
   # L'application elle-même : la dernière version publiée, rangée dans Téléchargements.
   $ipa=Join-Path (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path 'MFD.ipa'
   Copy-Item (Telecharge 'Application MFD' 'https://raw.githubusercontent.com/Roidu777/Rui/refs/heads/claude/sweet-dirac-a311rs/ecran-mfd-a4/windows/MFD.ipa' 'MFD.ipa' '') $ipa -Force
-  # Ouvert par l'Explorateur, donc sans droits d'administrateur : sinon Windows interdit de glisser un fichier dans Sideloadly.
-  Start-Process explorer.exe "`"$side`""
-  Start-Process explorer.exe "/select,`"$ipa`""
+  Get-Process sideloadly -ErrorAction SilentlyContinue | Stop-Process          # rouvert avec la nouvelle version chargée
+  Start-Process $side -ArgumentList "`"$ipa`""
 
   Dire "`n  LE PC EST PRÊT. IL RESTE :`n" Green
   Dire '  1. Sur l''iPhone déverrouillé, touchez « Se fier » si la question apparaît.'
-  Dire '  2. Glissez le fichier MFD dans la fenêtre de Sideloadly.'
-  Dire '  3. Tapez votre adresse Apple, cliquez sur Start, puis donnez votre mot de passe à Sideloadly.'
+  Dire '  2. Dans Sideloadly, l''application MFD est déjà chargée : tapez votre adresse Apple, puis cliquez sur Start.'
+  Dire '  3. Donnez votre mot de passe Apple dans la fenêtre que Sideloadly ouvre.'
   Dire "`n  Sideloadly ne voit pas l'iPhone ? Débranchez-le et rebranchez-le ; sinon, redémarrez le PC." Yellow
   Fin 0
 }catch{ Dire "`n  $($_.Exception.Message)" Red; Dire '  Envoyez une photo de cette fenêtre dans la conversation.' Yellow; Fin 1 }
