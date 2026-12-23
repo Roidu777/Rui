@@ -142,7 +142,8 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             let list = likely.isEmpty ? self.found : likely
             self.onScan?(false, !list.isEmpty ? nil : "Aucun adaptateur OBD trouvé.\n\n• Contact mis, adaptateur bien enfoncé ?\n"
                 + "• Une autre app OBD (Car Scanner…) garde-t-elle l'adaptateur ? Fermez-la.\n• Adaptateur Wi-Fi : RÉGLAGES → CONNEXION WI-FI.")
-            if !list.isEmpty { self.onDevicesFound?(list) }
+            if list.count == 1, !likely.isEmpty { self.connect(list[0]) }      // un seul adaptateur OBD en vue : pas de liste
+            else if !list.isEmpty { self.onDevicesFound?(list) }
         }
         scanEnd = end
         DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: end)

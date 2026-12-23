@@ -478,6 +478,30 @@ test('App Android : recherche visible, rien trouvé → message et nouvel essai,
   return p;
 });
 
+test('App Android : affichage de secours sans la puce graphique, valeurs toujours à jour', async () => {
+  const p = await open({ transport: 'android' }); await p.evaluate(() => MFD.light());
+  await connect(p); await waitCard(p, 'water', '90');
+  await p.evaluate(() => { __sim.cfg.water = 97; }); await waitCard(p, 'water', '97', 12000);
+  const s = await p.evaluate(() => [getComputedStyle(document.querySelector('.card[data-k=water] .val')).textShadow, getComputedStyle(document.body, '::after').display, LOG.join(' ')]);
+  assert(s[0] === 'none' && s[1] === 'none', 'lueurs ou balayage encore dessinés : ' + s.slice(0, 2));
+  assert(/Affichage de secours/.test(s[2]), 'mode non signalé dans le journal');
+  return p;
+});
+
+test('App Android : clavier ouvert, le champ à remplir reste visible', async () => {
+  const p = await open({ transport: 'android' }); await page(p, 'p-set');
+  for (const [w, h, k] of [[1024, 600, 300], [866, 412, 183]]) for (const id of ['oilRef', 'th-water-0', 'th-iat-1', 'shiftRpm']) {
+    await p.setViewportSize({ width: w, height: h }); await p.focus('#' + id);
+    await until(p, () => document.querySelector('nav').offsetHeight > 0, `barres visibles sans clavier en ${w}×${h}`, 1500);
+    await p.setViewportSize({ width: w, height: k });            // le clavier d'Android réduit la hauteur de la page
+    await until(p, i => { const r = document.getElementById(i).getBoundingClientRect(), m = document.querySelector('main.active').getBoundingClientRect();
+      return !document.querySelector('nav').offsetHeight && r.top >= m.top && r.bottom <= Math.min(m.bottom, innerHeight); }, `${id} visible au-dessus du clavier en ${w}×${h}`, 1500, id);
+  }
+  await p.setViewportSize({ width: 866, height: 412 });
+  await until(p, () => document.querySelector('nav').offsetHeight > 0, 'barres de retour, clavier fermé', 1500);
+  return p;
+});
+
 test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaison', async () => {
   const p = await open({ transport: 'ios' });
   const values = { boost: 0.8, rpm: 3000, water: 95, iat: 30, thr: 50, load: 40, speed: 60, volt: 14.2, oil: null, target: null };

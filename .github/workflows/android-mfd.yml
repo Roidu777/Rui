@@ -2,7 +2,7 @@ name: Build Android MFD
 on:
   push:
     branches: [claude/sweet-dirac-a311rs]
-    paths: ['ecran-mfd-a4/index.html', 'ecran-mfd-a4/android/**', 'ecran-mfd-a4/tests/android/**', 'ecran-mfd-a4/tests/simulateur.js', '.github/workflows/android-mfd.yml']
+    paths: ['ecran-mfd-a4/index.html', 'ecran-mfd-a4/android/**', 'ecran-mfd-a4/tests/android/essai.js', 'ecran-mfd-a4/tests/android/adaptateur_ble.py', 'ecran-mfd-a4/tests/simulateur.js', '.github/workflows/android-mfd.yml']
   workflow_dispatch:
 concurrency: { group: android-mfd, cancel-in-progress: true }
 
@@ -39,7 +39,9 @@ jobs:
         include:
           - { api: 24, ecran: '7in WSVGA (Tablet)' }     # Android 7 : composant web trop ancien, un message doit le dire
           - { api: 29, ecran: '7in WSVGA (Tablet)' }     # Android 10 : tablette 1024×600, composant web de 2019
-          - { api: 34, ecran: 'pixel_6' }                # Android 14 : téléphone récent
+          - { api: 28, ecran: '7in WSVGA (Tablet)' }     # Android 9 : autres boîtiers courants
+          - { api: 30, ecran: '7in WSVGA (Tablet)' }     # Android 11
+          - { api: 34, ecran: 'pixel_6', ble: oui }      # Android 14 : téléphone récent, et faux adaptateur Bluetooth LE
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,7 +59,7 @@ jobs:
           IMAGE="system-images;android-${{ matrix.api }};default;x86_64"
           (yes || true) | sdkmanager --install platform-tools emulator "$IMAGE" > /dev/null
           echo no | avdmanager create avd --force -n essai -k "$IMAGE" -d '${{ matrix.ecran }}'
-          nohup emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -gpu swiftshader_indirect > emulateur.log 2>&1 &
+          nohup emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -gpu swiftshader_indirect ${{ matrix.ble && '-packet-streamer-endpoint default' }} > emulateur.log 2>&1 &
           EMU=$!
           for i in $(seq 1 210); do
             if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
@@ -65,6 +67,11 @@ jobs:
             sleep 2
           done
           echo "Android démarré"; sleep 8
+      - name: Faux adaptateur Bluetooth LE
+        if: matrix.ble
+        run: |
+          python3 -m venv ble && ble/bin/pip install -q bumble==0.0.236
+          echo "BLE=$PWD/ble/bin/python" >> "$GITHUB_ENV"
       - name: Essayer l'app
         run: node ecran-mfd-a4/tests/android/essai.js apk/app-debug.apk apk/app-release.apk captures
       - uses: actions/upload-artifact@v4

@@ -74,7 +74,9 @@ object OBD {
     private var retries = 0
     private var scanning = false
     private var scanStop = 0L    // fin prévue de la recherche
+    private var watching = false // guette le retour de l'adaptateur Bluetooth LE
     private val found = ArrayList<BluetoothDevice>()
+    private val seen = HashSet<String>()     // adresses vraiment vues pendant la recherche
 
     private val SPP = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
     private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -119,26 +121,28 @@ object OBD {
         if (prefs.getString("type", null) == "wifi") return
         if (!on) { if (isUp || isConnecting) { log("Bluetooth éteint."); lost() }; return }
         if (isUp) return
-        if (userStop) autoConnect() else { retries = 0; connecting(); reopen(true) }
+        if (userStop) autoConnect() else { retries = 0; connecting(); reopen(false) }
     }
 
     fun startScan() {
         val a = adapter ?: return
         if (scanning) return
+        stopWatch()
         scanning = true
-        found.clear()
+        found.clear(); seen.clear()
         // Dernier adaptateur utilisé (invisible à la recherche s'il est déjà connecté) et adaptateurs classiques appairés.
         val last = prefs.getString("mac", null)
         if (last != null) found.add(a.getRemoteDevice(last))
         a.bondedDevices?.forEach { if (it.address != last && looksLikeOBD(it.name)) found.add(it) }
         log("Recherche d'adaptateurs OBD (5 s)… Contact mis ?")
         onScan?.invoke(true, null)
-        // Recherche rapide : par défaut, Android n'écoute qu'une petite partie du temps et peut rater l'adaptateur.
-        val fast = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
         try { a.bluetoothLeScanner?.startScan(null, fast, scanCb) } catch (e: Exception) { log("Recherche impossible : ${e.message}") }
         scanStop = SystemClock.uptimeMillis() + 5000
         main.postAtTime(scanEnd, scanStop)
     }
+
+    /** Recherche rapide : par défaut, Android n'écoute qu'une petite partie du temps et peut rater l'adaptateur. */
+    private val fast = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
 
     private val scanEnd: Runnable = Runnable {
         scanning = false
@@ -153,7 +157,8 @@ object OBD {
             onScan?.invoke(false, why.toString())
         } else {
             onScan?.invoke(false, null)
-            onDevices?.invoke(list)
+            val only = list.singleOrNull()       // un seul adaptateur OBD en vue : pas de liste à un seul choix
+            if (only != null && only.address in seen && looksLikeOBD(only.name)) connect(only) else onDevices?.invoke(list)
         }
     }
 
@@ -170,6 +175,7 @@ object OBD {
             val d = r.device
             main.post {
                 if (!scanning || d.name == null) return@post
+                seen.add(d.address)
                 if (found.none { it.address == d.address }) found.add(d)
                 // Un adaptateur OBD est là : inutile d'attendre les 5 secondes, on laisse juste le temps d'en voir un second.
                 val soon = SystemClock.uptimeMillis() + 1200
@@ -189,10 +195,11 @@ object OBD {
         val classic = if (type != null) type == "classic" else d.type == BluetoothDevice.DEVICE_TYPE_CLASSIC ||
             (d.type == BluetoothDevice.DEVICE_TYPE_DUAL && d.bondState == BluetoothDevice.BOND_BONDED)
         prefs.edit().putString("type", if (classic) "classic" else "ble").putString("mac", d.address).apply()
-        name = d.name ?: d.address
+        name = d.name ?: prefs.getString("name", null) ?: d.address
+        if (d.name != null) prefs.edit().putString("name", d.name).apply()
         log("Connexion à $name…")
         connecting()
-        if (classic) connectClassic(d) else connectBle(d, false)
+        if (classic) connectClassic(d) else if (type == null) connectBle(d, false) else watch(d)
     }
 
     fun connectWifi() {
@@ -258,18 +265,19 @@ object OBD {
         main.postDelayed({ if (my == session && !userStop && !isUp) reopen(retries <= 1) }, if (retries < 5) 3000L else 10000L)
     }
 
-    /** direct = false : Android attend tout seul que l'adaptateur Bluetooth LE réapparaisse (contact remis). */
+    /** direct = false : on attend que l'adaptateur Bluetooth LE réapparaisse (contact remis). */
     private fun reopen(direct: Boolean) {
         when (prefs.getString("type", null)) {
             "wifi" -> openWifi("192.168.0.10", 35000)
             "classic" -> device?.let { connectClassic(it) }
-            "ble" -> device?.let { connectBle(it, !direct) }
+            "ble" -> device?.let { if (direct) connectBle(it, false) else watch(it) }
         }
     }
 
     private fun close() {
         session++
         main.removeCallbacks(writeGuard)
+        stopWatch()
         gatt?.let { try { it.disconnect(); it.close() } catch (_: Exception) {} }
         gatt = null; writeChar = null; writeQueue.clear(); writing = false
         closer?.invoke(); closer = null; stream = null
@@ -353,6 +361,31 @@ object OBD {
                else d.connectGatt(ctx, auto, gattCb)
     }
 
+    /**
+     * Attend l'adaptateur Bluetooth LE. Android l'attend de son côté (« autoConnect »), mais après un redémarrage il a oublié
+     * le type d'adresse des adaptateurs non appairés et peut ne jamais les retrouver : une recherche rapide le guette donc
+     * aussi, et la connexion se fait dès qu'elle le voit.
+     */
+    private fun watch(d: BluetoothDevice) {
+        connectBle(d, true)
+        val my = session
+        watching = true
+        try { adapter?.bluetoothLeScanner?.startScan(null, fast, watchCb) } catch (_: Exception) {}
+        main.postDelayed({ if (my == session && watching && !isUp) watch(d) }, 60000)   // recherche relancée : Android bride les longues
+    }
+
+    private fun stopWatch() {
+        if (!watching) return
+        watching = false
+        try { adapter?.bluetoothLeScanner?.stopScan(watchCb) } catch (_: Exception) {}
+    }
+
+    private val watchCb: ScanCallback = object : ScanCallback() {
+        override fun onScanResult(type: Int, r: ScanResult) {
+            main.post { if (watching && !isUp && r.device.address == device?.address) connectBle(r.device, false) }
+        }
+    }
+
     private fun drain() {
         val g = gatt ?: return
         val w = writeChar ?: return
@@ -383,7 +416,9 @@ object OBD {
                 if (g != gatt) return@post
                 if (state == BluetoothProfile.STATE_CONNECTED) {
                     if (retries == 0) log("Connecté, préparation…")
+                    stopWatch()
                     g.discoverServices()
+                    main.postDelayed({ if (g == gatt && !isUp) { log("Préparation trop longue, nouvel essai…"); lost() } }, 12000)
                 } else if (state == BluetoothProfile.STATE_DISCONNECTED) {
                     if (isUp) log("Adaptateur Bluetooth déconnecté.")
                     lost()

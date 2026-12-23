@@ -15,6 +15,8 @@
     --g:#3dff9a; --g-dim:#1a7a4c; --g-glow:rgba(61,255,154,.55);
     --amber:#ffb300; --red:#ff3b3b; --txt:#c8ffe2; --g-mid:#57b98a; --cold:#6cb8ff;
   }
+  .light,.light *{text-shadow:none!important;box-shadow:none!important;filter:none!important}   /* affichage de secours : voir MFD.light */
+  .light::after{display:none!important}
   *{box-sizing:border-box;margin:0;padding:0;touch-action:manipulation}   /* pas de zoom au double appui */
   main{touch-action:pan-y pinch-zoom}                                     /* glisser de côté : réservé au changement de page */
   [hidden]{display:none!important}
@@ -45,6 +47,7 @@
     font:inherit;font-size:clamp(12px,3vh,24px);letter-spacing:.2em;padding:0 .1em;min-height:clamp(42px,9vh,72px);cursor:pointer}
   nav button:last-child{border-right:none}
   nav button.sel{color:var(--bg);background:var(--g);text-shadow:none}
+  body.typing header,body.typing nav{display:none}      /* clavier d'Android ouvert : toute la place pour le champ */
 
   .card{background:var(--panel);border:1px solid var(--grid);border-radius:6px;padding:1.6vh 1.4vw;
     display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
@@ -374,6 +377,15 @@ if(!(window.CSS && CSS.supports('inset','0'))){
   const fit=()=>{ let t=src, before; do{ before=t; t=t.replace(/\b(clamp|min|max)\(([^()]*)\)/g,one); }while(t!==before); st.textContent=t; };
   fit(); addEventListener('resize',fit);
 }
+// Clavier d'Android : il réduit la hauteur de la page. Les barres sont masquées et le champ ramené en vue le temps de la saisie.
+let fullW=innerWidth, fullH=innerHeight;
+addEventListener('resize',()=>{
+  if(innerWidth!==fullW){ fullW=innerWidth; fullH=0; }
+  fullH=Math.max(fullH,innerHeight);
+  const a=document.activeElement, typing=!!a && a.tagName==='INPUT' && innerHeight<fullH*.75;
+  document.body.classList.toggle('typing',typing);
+  if(typing) requestAnimationFrame(()=>a.scrollIntoView({block:'center'}));
+});
 const VERSION='2.1 · 23 décembre 2026';
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -657,7 +669,8 @@ function render(t){
   const sh=SHIFT>0 && (link==='live'||link==='native') && fin(S.rpm) && S.rpm>=SHIFT;
   if(sh!==shiftOn){ shiftOn=sh; document.body.classList.toggle('shift',sh); }
 }
-function frame(t){ render(t); requestAnimationFrame(frame); }
+let every=1, nFrame=0;                  // affichage de secours : une image sur 4
+function frame(t){ if(++nFrame%every===0) render(t); requestAnimationFrame(frame); }
 const clockEl=$('clock'), voltEl=$('volt');
 setInterval(()=>{
   if(link==='live') dropOld();
@@ -1722,6 +1735,9 @@ window.MFD={
   // Recherche d'adaptateurs par l'app : en cours, puis terminée (why : pourquoi rien n'a été trouvé).
   scan(on,why){ setScanning(!!on); if(on || !why) return;
     log(why.split('\n')[0]); ask(why,'RÉESSAYER','FERMER').then(ok=>{ if(ok) connectOBD(); }); },
+  // App Android : la puce graphique fait planter le composant web de cet appareil, la page est dessinée sans elle. On l'allège.
+  light(){ every=4; document.body.classList.add('light');
+    log('Affichage de secours : le composant web de cet appareil plante avec la puce graphique. Mettre à jour « Android System WebView » rend l\'affichage normal.'); },
   // App Android : MFD peut-il s'ouvrir tout seul quand le boîtier démarre ?
   autoStart(on){ $('bAuto').hidden=$('autoHelp').hidden=false; $('bAuto').textContent='S\'OUVRIR AU DÉMARRAGE : '+(on?'OUI':'NON');
     $('autoHelp').textContent=on?'MFD s\'ouvre tout seul quand cet appareil démarre.'

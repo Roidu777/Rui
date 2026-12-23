@@ -3,7 +3,9 @@ package fr.perso.mfd
 import android.Manifest
 import android.annotation.TargetApi
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.AlertDialog
+import android.app.ApplicationExitInfo
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
@@ -41,7 +43,7 @@ import java.util.Locale
  * Page → app : MFDAndroid.postMessage("ready" | "connect" | "connectWifi" | "disconnect" | "reconnect" | "tx:<commande>"
  *              | "share:<rapport>" | "say:<annonce vocale>" | "autostart")
  * App → page : MFD.scan(en cours, raison), MFD.connecting(), MFD.linkUp(nom), MFD.linkDown(raison), MFD.rx(octets reçus),
- *              MFD.autoStart(possible), MFD.log(message)
+ *              MFD.autoStart(possible), MFD.light(), MFD.log(message)
  */
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -52,6 +54,9 @@ class MainActivity : Activity() {
     private var blocked = false            // autorisation refusée pour de bon : Android ne redemandera plus
     private var explained = false          // … et l'écran l'a expliqué : l'appui suivant (RÉESSAYER) ouvre la fiche de l'app
     private var tts: TextToSpeech? = null
+    private var rescued = false            // affichage de secours : page dessinée sans la puce graphique
+    private val prefs by lazy { getSharedPreferences("mfd", Context.MODE_PRIVATE) }
+    private val drawn = Runnable { prefs.edit().remove("drawing").apply() }   // la page s'affiche depuis 15 s : pas de plantage
 
     /** Bluetooth activé après le lancement (démarrage du boîtier) ou coupé puis remis : la liaison suit. */
     private val bluetoothState = object : BroadcastReceiver() {
@@ -92,6 +97,7 @@ class MainActivity : Activity() {
         }
         setContentView(fullScreen(web))
         hideSystemBars()
+        rescueDisplay()
         web.loadUrl("file:///android_asset/index.html")
 
         OBD.init(this)
@@ -111,6 +117,11 @@ class MainActivity : Activity() {
         super.onResume()
         if (ready) sendAutoStart()                 // retour des paramètres Android : réglage peut-être changé
         if (blocked && missingPermissions().isEmpty()) { blocked = false; if (!OBD.isUp && !OBD.isConnecting) search() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        main.removeCallbacks(drawn); drawn.run()   // app quittée normalement
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -143,6 +154,7 @@ class MainActivity : Activity() {
                     m.startsWith("tx:") -> OBD.write(m.substring(3))
                     m == "ready" -> {           // page (re)chargée : on lui redonne l'état de la liaison
                         ready = true
+                        if (rescued) js("MFD.light()")
                         if (OBD.isUp) js("MFD.linkUp(${JSONObject.quote(OBD.name)})")
                         else if (OBD.isConnecting) js("MFD.connecting()")
                         sendAutoStart()
@@ -256,6 +268,32 @@ class MainActivity : Activity() {
         val m = "Autorisation « $what » refusée : sans elle, Android ne laisse pas MFD chercher l'adaptateur." +
             if (blocked) "\n\nRÉESSAYER ouvre la fiche de l'app : Autorisations → $what → Autoriser." else ""
         if (user) { explained = blocked; notFound(m) } else main.postDelayed({ js("MFD.log(${JSONObject.quote(m)})") }, 500)
+    }
+
+    // ---------------------------------------------------------------- Affichage de secours
+
+    /**
+     * Un composant web jamais mis à jour (constaté : la version 74 d'Android 10) peut faire planter l'app en dessinant la page
+     * avec la puce graphique. Si le lancement précédent a fini ainsi, la page est dessinée sans elle : moins fluide, mais stable.
+     * Une mise à jour du composant web redonne sa chance à l'affichage normal.
+     */
+    private fun rescueDisplay() {
+        val version = web.settings.userAgentString.substringAfter("Chrome/", "?").substringBefore(' ')
+        val boot = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, 0)
+        val last = prefs.getString("drawing", null) ?: ""     // resté là : le lancement précédent n'a pas tenu 15 s
+        if (last.startsWith("$version/") && crashed(version, last == "$version/$boot"))
+            prefs.edit().putString("rescue", version).commit()
+        rescued = prefs.getString("rescue", null) == version
+        if (rescued) web.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        else { prefs.edit().putString("drawing", "$version/$boot").commit(); main.postDelayed(drawn, 15000) }
+    }
+
+    /** L'app a-t-elle planté, ou a-t-elle été coupée autrement (boîtier éteint avec le contact, arrêt demandé) ? */
+    private fun crashed(version: String, sameBoot: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return sameBoot && (version.substringBefore('.').toIntOrNull() ?: 99) < 80
+        val end = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+            .getHistoricalProcessExitReasons(null, 0, 0).firstOrNull { it.processName == packageName } ?: return false
+        return end.reason == ApplicationExitInfo.REASON_CRASH_NATIVE || (end.reason == ApplicationExitInfo.REASON_SIGNALED && end.status != 9)
     }
 
     // ---------------------------------------------------------------- Plein écran

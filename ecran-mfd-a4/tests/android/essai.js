@@ -4,9 +4,11 @@
 // L'adaptateur est celui de ../simulateur.js, branché sur une prise réseau : l'ordinateur doit avoir l'adresse 192.168.0.10
 // (sudo ip addr add 192.168.0.10/32 dev lo), l'émulateur y accède comme à un adaptateur Wi-Fi. La page est pilotée par le
 // protocole de débogage du composant web, ouvert seulement dans la version d'essai (debug) de l'app.
-const { execFile } = require('child_process');
+// Avec BLE=<python où Bumble est installé>, l'app est aussi essayée avec un faux adaptateur Bluetooth LE (adaptateur_ble.py) :
+// l'émulateur a une puce Bluetooth à partir d'Android 12.
+const { execFile, spawn } = require('child_process');
 const fs = require('fs'), net = require('net'), path = require('path'), vm = require('vm'), zlib = require('zlib');
-const [, , DEBUG, RELEASE, OUT = '.'] = process.argv;
+const [, , DEBUG, RELEASE, OUT = '.'] = process.argv, BLE = process.env.BLE;
 const APP = 'fr.perso.mfd', sleep = ms => new Promise(r => setTimeout(r, ms));
 // Commandes vers Android, sans bloquer : le faux adaptateur doit continuer à répondre pendant ce temps.
 const run = (args, encoding = 'utf8') => new Promise((ok, ko) => execFile('adb', args, { encoding, timeout: 180000, maxBuffer: 1 << 26 },
@@ -75,6 +77,8 @@ net.createServer(s => {
   s.on('data', d => elm.input(d.toString('latin1'))); s.on('error', () => {}); s.on('close', () => socks.delete(s));
 }).listen(35000, '0.0.0.0');
 const power = on => { powered = on; if (!on) socks.forEach(s => s.destroy()); };
+let adapter = power, ble;      // adaptateur essayé : Wi-Fi, puis Bluetooth LE
+const quit = code => { if (ble) ble.kill(); process.exit(code); };
 
 // ------------------------------------------------------------ Page de l'app
 let ws, wait = {}, seq = 0, errors = [];
@@ -101,12 +105,17 @@ async function ev(expression) {
   if (r.error || r.result.exceptionDetails) throw new Error(JSON.stringify(r.error || r.result.exceptionDetails.exception || r.result.exceptionDetails.text).slice(0, 300));
   return r.result.result.value;
 }
+// Fluidité : images affichées par seconde.
+const fps = async () => { await ev(`(() => { let n = 0, t = performance.now(); window.__ips = 0; (function f() { const d = performance.now() - t; if (d < 3000) { n++; requestAnimationFrame(f); } else window.__ips = n / d * 1000; })(); })()`);
+  return Math.round(await until('mesure de fluidité', 8000, () => ev('window.__ips'))) + ' images/s'; };
 const text = id => ev(`document.getElementById('${id}').textContent`);
 const click = id => ev(`document.getElementById('${id}').click()`);
 const page = id => ev(`document.querySelector('nav button[data-p=${id}]').click()`);
 const val = k => ev(`document.querySelector('.card[data-k=${k}] .val').firstChild.nodeValue`);
 const dlg = () => ev(`document.getElementById('dlg').hidden ? '' : document.getElementById('dlgMsg').textContent`);
 const live = (ms = 30000) => until('données en direct', ms, async () => /^OBD/.test(await text('src')) && await val('water') === '90');
+const light = () => ev(`document.body.classList.contains('light')`);      // affichage de secours ?
+const dead = async () => !/^\d/.test(await sh('pidof ' + APP));
 const front = async () => (await sh('dumpsys activity activities')).split('\n').filter(l => /ResumedActivity.*ActivityRecord/.test(l)).join(' ');
 const inFront = async () => (await front()).includes(APP);
 const behind = async () => { const f = await front(); return /ActivityRecord/.test(f) && !f.includes(APP); };   // un autre écran est devant
@@ -130,16 +139,24 @@ async function finish() {
   });
   const c = await crashes(); assert(!c, 'plantage :\n' + c);
   console.log(`\n${done} étapes réussies, aucun plantage`);
-  process.exit(0);
+  quit(0);
 }
 (async () => {
   API = +await sh('getprop ro.build.version.sdk');
-  await sh('logcat -c; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0');
+  await sh('logcat -c; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1');
   await key('WAKEUP'); await sh('wm dismiss-keyguard; settings put secure show_ime_with_hard_keyboard 1');
 
   await step('Installation et premier lancement', async () => {
-    await adb('install', '-r', '-g', DEBUG); await start(); await attach();
-    return 'Android ' + await sh('getprop ro.build.version.release') + ', composant web ' + ((await ev('navigator.userAgent')).match(/Chrome\/(\d+)/) || [])[1];
+    await adb('install', '-r', '-g', DEBUG); await start(); await sleep(6000); const broken = await dead();
+    if (broken) {       // composant web 74 : il plante en dessinant la page ; au lancement suivant, l'app doit s'en passer
+      const log = await sh('logcat -d -b main -b crash'); keep('plantage.txt', log);
+      assert(/SkGlyph|Invalid font buffer/.test(log), 'plantage inconnu :\n' + await crashes());
+      await sh('logcat -c'); await start(); await attach(); await until('affichage de secours', 8000, light); await sleep(6000);
+      assert(!await dead(), 'plantage malgré l\'affichage de secours');
+    }
+    await attach();
+    return 'Android ' + await sh('getprop ro.build.version.release') + ', composant web ' + ((await ev('navigator.userAgent')).match(/Chrome\/(\d+)/) || [])[1]
+      + (broken ? ' : plantage du composant web, puis affichage de secours stable' : '');
   });
   if (!await ev('!!window.MFD')) {      // composant web d'avant 2017 : le programme ne peut pas démarrer, un message doit le dire
     await step('Composant web trop ancien : message clair', async () => {
@@ -179,7 +196,7 @@ async function finish() {
   await step('Connexion Wi-Fi, valeurs en direct', async () => {
     await page('p-set'); await click('bWifi'); await page('p-mon'); await live();
     await until('huile', 15000, async () => await val('load') === '92'); await sleep(2500); await shot('moniteur');
-    return text('src');
+    return `${await fps()}, ${await text('src')}`;
   });
   await step('Les autres pages', async () => { for (const p of ['p-graph', 'p-lap', 'p-diag', 'p-set']) { await page(p); await sleep(700); await shot(p.slice(2)); } });
   await step('Test complet', async () => {
@@ -223,13 +240,50 @@ async function finish() {
     assert(links === n, 'l\'app s\'est reconnectée au lieu de garder la liaison');
   });
   await step('App fermée puis rouverte : connexion sans rien toucher', async () => { await sh('am force-stop ' + APP); await sleep(1000); await start(); await attach(); await live(); });
-  await step('Ouverture au démarrage du boîtier', async () => {
-    try { await adb('root'); await sleep(1500); await adb('wait-for-device'); await sleep(1500); } catch (e) { return 'non essayé (Android sans accès « root »)'; }
-    if (!/uid=0/.test(await sh('id'))) return 'non essayé (Android sans accès « root »)';
-    await sh(`am force-stop ${APP}; appops set ${APP} SYSTEM_ALERT_WINDOW allow`); await sleep(1000);
-    await sh(`am broadcast -a android.intent.action.BOOT_COMPLETED -n ${APP}/.BootReceiver -f 0x20`);   // 0x20 : même si l'app est arrêtée
-    await until('app ouverte', 20000, inFront); await attach(); await live(); await edges();
+  await step('Plantage en dessinant la page : affichage de secours, puis retour à l\'affichage normal', async () => {
+    if (API < 30) return await light() ? 'déjà en affichage de secours' : 'non essayé avant Android 11';
+    assert(!await light(), 'affichage de secours sans raison');
+    await sh('am force-stop ' + APP); await start(); await sleep(3000); await sh(`run-as ${APP} sh -c 'kill -ABRT $(pidof ${APP})'`);
+    await until('app plantée', 15000, dead); await sleep(1500); await sh('logcat -c');
+    await start(); await attach(); await live(); assert(await light(), 'pas d\'affichage de secours après un plantage');
+    const s = await fps(); await sleep(1000); await shot('secours'); await edges();
+    await sh('am force-stop ' + APP); await sh(`run-as ${APP} sed -i /rescue/d shared_prefs/mfd.xml`);
+    await start(); await attach(); await live(); assert(!await light(), 'toujours en affichage de secours');
+    await sh('am force-stop ' + APP); await start(); await attach(); await live(); assert(!await light(), 'affichage de secours après un simple arrêt');
+    return s;
+  });
+  if (BLE) {
+    let said = ''; ble = spawn(BLE, [path.join(__dirname, 'adaptateur_ble.py')], { stdio: ['pipe', 'pipe', 'inherit'] });
+    ble.stdout.on('data', d => { said += d; }); ble.on('exit', c => { said += `arrêté (${c})`; });
+    adapter = on => ble.stdin.write(on ? 'on\n' : 'off\n');
+    await until('faux adaptateur Bluetooth', 20000, () => { if (/arrêté/.test(said)) throw new Error(said); return /allumé/.test(said); });
+    const lost = () => until('liaison perdue', 20000, async () => /PERDUE/.test(await text('src')) && await val('water') === '--');
+    const back = async ms => { const t = Date.now(); await live(ms); return `retrouvé en ${((Date.now() - t) / 1000).toFixed(1)} s`; };
+    await step('Bluetooth LE : adaptateur trouvé et connecté, valeurs en direct', async () => {
+      await page('p-set'); await click('bDemo'); await page('p-mon'); await until('mode démo', 5000, async () => /DÉMO/.test(await text('src')));
+      await click('cta'); const s = await back(25000); await until('huile', 15000, async () => await val('load') === '92'); await sleep(2500); await shot('bluetooth');
+      return `${s}, ${await text('src')}`;
+    });
+    await step('Bluetooth LE : test complet', async () => {
+      await page('p-diag'); await click('bTest'); const m = await until('résumé', 90000, dlg); await click('dlgNo'); await page('p-mon');
+      for (const s of ['Huile : 92 °C', 'Boost demandé : disponible', '7 ont répondu, 4 défaut(s)']) assert(m.includes(s), 'résumé : ' + m);
+      return m.split('\n')[0];
+    });
+    await step('Bluetooth LE : adaptateur éteint puis rallumé', async () => { adapter(false); await lost(); await sleep(12000); adapter(true); return back(40000); });
+    await step('Bluetooth LE : Bluetooth d\'Android coupé puis remis', async () => {
+      await sh('svc bluetooth disable'); await lost(); await sleep(4000); await sh('svc bluetooth enable'); return back(40000); });
+    await step('Bluetooth LE : app fermée puis rouverte', async () => { await sh('am force-stop ' + APP); await sleep(1500); await start(); await attach(); return back(40000); });
+  }
+  await step('Boîtier redémarré : l\'app s\'ouvre et retrouve l\'adaptateur sans rien toucher', async () => {
+    await sh(`appops set ${APP} SYSTEM_ALERT_WINDOW allow`);         // ce que fait le bouton « S'ouvrir au démarrage »
+    const c = await crashes(); assert(!c, 'plantage :\n' + c);
+    adapter(false); await adb('reboot'); await until('arrêt d\'Android', 90000, async () => await sh('getprop sys.boot_completed') !== '1');
+    await until('Android redémarré', 240000, async () => await sh('getprop sys.boot_completed') === '1'); const t = Date.now();
+    await sh('wm dismiss-keyguard'); adapter(true);
+    await until('app ouverte', 90000, inFront); const s = ((Date.now() - t) / 1000).toFixed(0);
+    await attach(); await live(60000); await edges(); await shot('demarrage');
     assert((await text('bAuto')).endsWith('OUI'), 'ouverture au démarrage : ' + await text('bAuto'));
+    return `ouverte ${s} s après le démarrage d'Android, valeurs ${((Date.now() - t) / 1000).toFixed(0)} s après`;
   });
   assert(!errors.length, 'erreurs dans la page : ' + errors.join(' | '));
   await finish();
@@ -240,5 +294,5 @@ async function finish() {
   keep('fenetres-echec.txt', await sh('dumpsys window displays; dumpsys window windows'));
   const log = fs.readFileSync(path.join(OUT, `android${API}-journal.txt`), 'utf8').split('\n');
   console.log(log.filter(l => /perso|chromium|AndroidRuntime|DEBUG  |libc  |Fatal signal/i.test(l)).slice(-70).join('\n'));
-  process.exit(1);
+  quit(1);
 });
