@@ -147,7 +147,10 @@ final class Ecoute {
         if let e = v.etat { return [e, "MFD A4", ""] }
         func t(_ n: String, _ x: Int?, _ u: String = "°C") -> String { "\(n) " + (x.map { "\($0) \(u)" } ?? "--") }
         let b = "BOOST " + bar(v.boost) + " bar", h = v.huile == nil && v.charge != nil ? t("CHARGE", v.charge, "%") : t("HUILE", v.huile), a = alerte(v)
-        var l = vue == 1 ? [h, t("EAU", v.eau) + " · " + t("ADM.", v.air)] : [b, h + " · " + t("EAU", v.eau)]
+        // Vue « tout » : l'essentiel dans le titre, seule ligne que montrent certaines voitures (audio Bluetooth, compteur numérique).
+        func c(_ n: String, _ x: Int?, _ u: String = "°") -> String { "\(n) " + (x.map { "\($0)\(u)" } ?? "--") }
+        let tout = bar(v.boost) + " bar · " + (v.huile == nil && v.charge != nil ? c("C", v.charge, "%") : c("H", v.huile)) + " · " + c("E", v.eau)
+        var l = vue == 1 ? [h, t("EAU", v.eau) + " · " + t("ADM.", v.air)] : vue == 2 ? [tout, t("ADM.", v.air)] : [b, h + " · " + t("EAU", v.eau)]
         if a.1 > 0 { l = ["⚠ " + a.0, vue == 1 ? b : l[0]] }
         return l + ["PIC " + bar(v.pic) + " bar" + (v.volt.map { String(format: " · %.1f V", locale: Locale(identifier: "en_US"), $0) } ?? "")]
     }

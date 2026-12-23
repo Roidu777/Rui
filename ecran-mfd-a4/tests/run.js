@@ -434,7 +434,9 @@ test('Écran de la voiture (CarPlay) : titre, image, vues par les boutons du vol
   await p.evaluate(() => __car.nexttrack()); await shows('^HUILE 92 °C \\| EAU 90 °C · ADM\\. 35 °C$', 'bouton suivant : températures');
   await p.evaluate(() => { __car.previoustrack(); __car.previoustrack(); });
   assert(await p.textContent('#bCarView') === 'VUE : TOUT', 'bouton précédent : ' + await p.textContent('#bCarView'));
-  await sim(p, { water: 119 }); await shows('^⚠ EAU 119 °C \\| BOOST', 'alerte en titre'); await sim(p, { water: 90 });
+  await shows('^-?\\d\\.\\d\\d bar · H 92° · E 90° \\| ADM\\. 35 °C$', 'vue « tout » : l\'essentiel dans le titre');   // seule ligne montrée par certaines voitures
+  await sim(p, { water: 119 }); await shows('^⚠ EAU 119 °C \\| -?\\d\\.\\d\\d bar · H 92° · E 119°$', 'alerte en titre'); await sim(p, { water: 90 });
+  await p.evaluate(() => __car.nexttrack());
   await p.evaluate(() => __car.pause()); await until(p, () => car.snd.paused && /En pause/.test(document.getElementById('carMsg').textContent), 'pause depuis la voiture');
   const c = await now(); await shows('^BOOST', 'fin de l\'alerte, toujours publié en pause'); assert((await now()).img[0] !== c.img[0], 'image figée en pause');
   await p.evaluate(() => __car.play()); await until(p, () => !car.snd.paused, 'lecture depuis la voiture');

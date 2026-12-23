@@ -1510,8 +1510,11 @@ function carDraw(){
     let z=h*.62; px.font='bold '+z+'px '+MONO; z*=Math.min(1,284/px.measureText(band).width); carText(band,150,h*.5+z*.36,z,C.bg); }
 }
 function carLines(){
-  const b='BOOST '+(fin(S.boost)?S.boost.toFixed(2)+' bar':'--'), t=k=>CAR_NOM[k]+' '+(fin(S[k])?Math.round(S[k])+(CAR_U[k]==='%'?' %':' °C'):'--');
-  let l=car.view===1?[t(CARD4),t('water')+' · '+t('iat')]:[b,t(CARD4)+' · '+t('water')];
+  const bar=fin(S.boost)?S.boost.toFixed(2)+' bar':'--', b='BOOST '+bar, t=k=>CAR_NOM[k]+' '+(fin(S[k])?Math.round(S[k])+(CAR_U[k]==='%'?' %':' °C'):'--');
+  // Vue « tout » : l'essentiel dans le titre, seule ligne que montrent certaines voitures (audio Bluetooth, compteur numérique).
+  let l=car.view===1?[t(CARD4),t('water')+' · '+t('iat')]
+    : car.view===2?[bar+' · '+(CARD4==='oil'?'H ':'C ')+carVal(CARD4)+' · E '+carVal('water'),t('iat')]
+    : [b,t(CARD4)+' · '+t('water')];
   if(link==='demo') l[0]='DÉMO · '+l[0];
   else if(link!=='live' && link!=='native') l=[ST[link][0],'MFD A4'];
   else if(alertEl.className) l=['⚠ '+alertMsg,car.view===1?b:l[0]];
@@ -1570,7 +1573,7 @@ function carStop(){
 function carUi(){
   $('bCar').textContent=car.on?'ARRÊTER L\'ÉCRAN DE LA VOITURE':'AFFICHER SUR L\'ÉCRAN DE LA VOITURE'; $('bCar').classList.toggle('sel',car.on);
   pic.hidden=$('bCarView').hidden=!car.on; $('bCarView').textContent='VUE : '+CAR_VIEWS[car.view];
-  $('carMsg').textContent=!car.on?'1. Reliez l\'iPhone à la voiture en CarPlay. 2. Touchez ce bouton. 3. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute ». La musique et la radio s\'arrêtent pendant ce temps.'
+  $('carMsg').textContent=!car.on?'1. Reliez l\'iPhone à la voiture en CarPlay. 2. Touchez ce bouton. 3. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute ». La musique et la radio s\'arrêtent pendant ce temps. Sans CarPlay : reliez-le en audio Bluetooth et ouvrez Média (valeurs en texte).'
     : car.snd.paused?'En pause : appuyez sur lecture sur l\'écran de la voiture, ou touchez deux fois le bouton ci-dessus.'
     : '✓ Valeurs envoyées. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute » ; s\'il reste vide, quittez-le puis rouvrez-le. Suivant et précédent (écran ou volant) changent de vue. '+(IOS_APP?'Vous pouvez verrouiller l\'iPhone.':'Gardez cette page ouverte.');
 }

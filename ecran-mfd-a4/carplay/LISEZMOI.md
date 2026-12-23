@@ -31,6 +31,20 @@ met ses valeurs à la place du titre et de la pochette.
 - Une alerte de température s'affiche en rouge, dans l'image et dans le titre.
 - La fois suivante, l'affichage reprend dès que vous connectez l'adaptateur.
 
+### Sans CarPlay, en audio Bluetooth (pas encore essayé)
+
+Relié en simple Bluetooth, un téléphone envoie aussi à l'Audi le titre du morceau en cours : MFD y met ses valeurs de la même façon.
+
+1. Reliez l'iPhone à l'Audi en Bluetooth, comme pour écouter de la musique.
+2. Dans la page MFD, touchez le même bouton **AFFICHER SUR L'ÉCRAN DE LA VOITURE**.
+3. Sur l'Audi, ouvrez **Média** (♫) et choisissez l'iPhone.
+
+Ici, pas d'image : seulement le titre, et parfois les deux lignes du dessous. La vue **TOUT** met donc l'essentiel dans le titre :
+`1.10 bar · H 92° · E 90°` (H : huile, E : eau).
+
+**Derrière le volant :** d'après des propriétaires d'A4, l'onglet Média du virtual cockpit montre lui aussi le titre envoyé par
+l'iPhone. À regarder dans la vôtre, avec CarPlay comme en Bluetooth.
+
 ## 2. App iPhone, sans autorisation d'Apple
 
 Elle lit l'adaptateur elle-même et continue iPhone verrouillé ou dans une autre app. Elle ajoute :

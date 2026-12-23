@@ -8,7 +8,7 @@ concurrency: { group: ios-mfd, cancel-in-progress: true }      # un nouvel envoi
 
 jobs:
   build:
-    runs-on: macos-15          # contient aussi Xcode 26 ; les Mac « macos-26 » se font parfois attendre plus de 15 min
+    runs-on: macos-26          # les Mac « macos-15 » se font parfois attendre plus de 15 min (GitHub annule alors)
     steps:
       - uses: actions/checkout@v4
       - name: Choisir Xcode 26

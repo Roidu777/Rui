@@ -4,14 +4,14 @@ on:
   push:
     branches: [claude/sweet-dirac-a311rs]
     paths: ['ecran-mfd-a4/labo/relance.txt']
-concurrency: { group: labo-carplay-26i, cancel-in-progress: true }
+concurrency: { group: labo-carplay-26j, cancel-in-progress: true }
 jobs:
   labo:
     strategy:
       fail-fast: false
       matrix:
-        essai: [large, petit]
-        mac: [macos-15, macos-26]
+        essai: [large, petit, ancien]
+        mac: [macos-26]
     name: ${{ matrix.essai }}-${{ matrix.mac }}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30
@@ -21,10 +21,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
-      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - name: Essai
         timeout-minutes: 22
-        run: bash labo/labo3.sh ${{ matrix.essai }}
+        run: bash labo/labo4.sh ${{ matrix.essai }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

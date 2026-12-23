@@ -34,7 +34,10 @@ ouverture : rechargez-la une fois ou deux.
 2. **RÉGLAGES → AFFICHER SUR L'ÉCRAN DE LA VOITURE**, puis sur l'Audi, dans CarPlay, ouvrez **« À l'écoute »**.
 
 L'image du MFD et les valeurs y sont mises à jour une fois par seconde ; suivant et précédent changent de vue. La musique et
-la radio s'arrêtent pendant ce temps, et la page doit rester ouverte. Détails et app iPhone : [`carplay/`](carplay/LISEZMOI.md).
+la radio s'arrêtent pendant ce temps, et la page doit rester ouverte.
+
+Sans CarPlay, les valeurs passent aussi en texte par l'audio Bluetooth, dans **Média** sur l'Audi (pas encore essayé). Détails et
+app iPhone : [`carplay/`](carplay/LISEZMOI.md).
 
 ## L'indicateur en haut de l'écran
 
