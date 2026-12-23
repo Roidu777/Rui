@@ -4,6 +4,7 @@ on:
     branches: [claude/sweet-dirac-a311rs]
     paths: ['ecran-mfd-a4/index.html', 'ecran-mfd-a4/android/**', 'ecran-mfd-a4/tests/android/**', 'ecran-mfd-a4/tests/simulateur.js', '.github/workflows/android-mfd.yml']
   workflow_dispatch:
+concurrency: { group: android-mfd, cancel-in-progress: true }
 
 jobs:
   build:

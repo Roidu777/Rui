@@ -2,8 +2,9 @@ name: Build iOS MFD
 on:
   push:
     branches: [claude/sweet-dirac-a311rs]
-    paths: ['ecran-mfd-a4/**', '.github/workflows/ios-mfd.yml']
+    paths: ['ecran-mfd-a4/index.html', 'ecran-mfd-a4/carplay/**', 'ecran-mfd-a4/tests/ios/**', '.github/workflows/ios-mfd.yml']
   workflow_dispatch:
+concurrency: { group: ios-mfd, cancel-in-progress: true }      # un nouvel envoi remplace le précédent (peu de Mac disponibles)
 
 jobs:
   build:

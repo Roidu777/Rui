@@ -5,7 +5,7 @@
 // (sudo ip addr add 192.168.0.10/32 dev lo), l'émulateur y accède comme à un adaptateur Wi-Fi. La page est pilotée par le
 // protocole de débogage du composant web, ouvert seulement dans la version d'essai (debug) de l'app.
 const { execFile } = require('child_process');
-const fs = require('fs'), net = require('net'), path = require('path'), vm = require('vm');
+const fs = require('fs'), net = require('net'), path = require('path'), vm = require('vm'), zlib = require('zlib');
 const [, , DEBUG, RELEASE, OUT = '.'] = process.argv;
 const APP = 'fr.perso.mfd', sleep = ms => new Promise(r => setTimeout(r, ms));
 // Commandes vers Android, sans bloquer : le faux adaptateur doit continuer à répondre pendant ce temps.
@@ -21,7 +21,48 @@ async function until(what, ms, fn) {
 }
 let API = 0;
 fs.mkdirSync(OUT, { recursive: true });
-const shot = async n => fs.writeFileSync(path.join(OUT, `android${API}-${n}.png`), await run(['exec-out', 'screencap', '-p'], null));
+const keep = (n, data) => fs.writeFileSync(path.join(OUT, `android${API}-${n}`), data);
+const screen = () => run(['exec-out', 'screencap', '-p'], null);
+const shot = async n => keep(n + '.png', await screen());
+
+// Zone de l'écran où le repère rose (#f0f) est visible, lue dans une capture : vérifie ce que l'on voit vraiment.
+async function pink() {
+  const b = await screen(); let w, h, bpp, z = [];
+  for (let p = 8; p < b.length;) {
+    const n = b.readUInt32BE(p), t = b.toString('latin1', p + 4, p + 8), d = b.subarray(p + 8, p + 8 + n); p += 12 + n;
+    if (t === 'IHDR') { w = d.readUInt32BE(0); h = d.readUInt32BE(4); bpp = d[9] === 6 ? 4 : 3; }
+    if (t === 'IDAT') z.push(d);
+  }
+  const raw = zlib.inflateSync(Buffer.concat(z)), st = w * bpp; let prev = Buffer.alloc(st), box = null;
+  for (let y = 0, o = 0; y < h; y++) {
+    const f = raw[o++], l = Buffer.from(raw.subarray(o, o += st));
+    for (let i = 0; i < st; i++) {
+      const a = i < bpp ? 0 : l[i - bpp], u = prev[i], c = i < bpp ? 0 : prev[i - bpp];
+      if (f === 1) l[i] += a; else if (f === 2) l[i] += u; else if (f === 3) l[i] += (a + u) >> 1;
+      else if (f === 4) { const e = a + u - c, pa = Math.abs(e - a), pb = Math.abs(e - u), pc = Math.abs(e - c); l[i] += pa <= pb && pa <= pc ? a : pb <= pc ? u : c; }
+    }
+    for (let x = 0; x < w; x++) {
+      const r = l[x * bpp], g = l[x * bpp + 1], v = l[x * bpp + 2];
+      if (r > 60 && v > 60 && g < 40 && Math.abs(r - v) < 40) {
+        if (!box) box = { l: x, r: x, t: y, b: y, w, h };
+        if (x < box.l) box.l = x; if (x > box.r) box.r = x; box.b = y;
+      }
+    }
+    prev = l;
+  }
+  return box;
+}
+// La page est-elle visible jusqu'à ses quatre bords ?
+async function edges() {
+  await ev(`(() => { const d = document.createElement('div'); d.id = 'cadre'; d.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;border:8px solid #f0f;z-index:9999;pointer-events:none'; document.body.appendChild(d); })()`);
+  await sleep(800);
+  const p = await pink(); await ev(`document.getElementById('cadre').remove()`);
+  const [w, h] = await ev('[innerWidth * devicePixelRatio, innerHeight * devicePixelRatio]');
+  assert(p, 'page invisible');
+  const s = `page de ${Math.round(w)}×${Math.round(h)}, visible de ${p.l},${p.t} à ${p.r + 1},${p.b + 1} sur un écran de ${p.w}×${p.h}`;
+  assert(Math.abs(p.r + 1 - p.l - w) < 6 && Math.abs(p.b + 1 - p.t - h) < 6, 'page coupée : ' + s);
+  return s;
+}
 
 // ------------------------------------------------------------ Faux adaptateur Wi-Fi (port 35000)
 const box = { __SIM_CFG: { transport: 'flux', latency: 15 } };
@@ -38,7 +79,7 @@ const power = on => { powered = on; if (!on) socks.forEach(s => s.destroy()); };
 // ------------------------------------------------------------ Page de l'app
 let ws, wait = {}, seq = 0, errors = [];
 async function attach() {   // se raccorde à la page de l'app (à refaire quand l'app ou la page redémarre)
-  if (ws) ws.close();
+  if (ws) { ws.onclose = null; ws.close(); }
   const target = await until('page de l\'app', 60000, async () => {
     const pid = (await sh('pidof ' + APP)).split(/\s+/)[0]; if (!/^\d+$/.test(pid)) throw new Error('app non lancée');
     await adb('forward', 'tcp:9222', 'localabstract:webview_devtools_remote_' + pid);
@@ -49,6 +90,7 @@ async function attach() {   // se raccorde à la page de l'app (à refaire quand
   ws.onmessage = e => { const m = JSON.parse(e.data);
     if (m.id) { const w = wait[m.id]; delete wait[m.id]; if (w) w(m); }
     else if (m.method === 'Runtime.exceptionThrown') { const d = m.params.exceptionDetails; errors.push((d.exception && d.exception.description || d.text) + ' (ligne ' + d.lineNumber + ')'); } };
+  ws.onclose = () => { for (const id in wait) { wait[id]({ error: 'app ou page arrêtée' }); delete wait[id]; } };
   await cdp('Runtime.enable');
 }
 const cdp = (method, params = {}) => new Promise((ok, ko) => {
@@ -69,7 +111,11 @@ const front = async () => (await sh('dumpsys activity activities')).split('\n').
 const inFront = async () => (await front()).includes(APP);
 const behind = async () => { const f = await front(); return /ActivityRecord/.test(f) && !f.includes(APP); };   // un autre écran est devant
 const start = () => adb('shell', 'am', 'start', '-W', '-n', APP + '/.MainActivity');
-const crashes = async () => (await sh('logcat -d')).split('\n').filter(l => /FATAL EXCEPTION|ANR in fr\.perso|Process: fr\.perso/.test(l)).join('\n');
+// Journal d'Android, gardé avec les captures ; renvoie les plantages de l'app.
+async function crashes() {
+  const log = await sh('logcat -d -b main -b system -b crash'); keep('journal.txt', log);
+  return log.split('\n').filter(l => /FATAL EXCEPTION|Fatal signal.*perso|ANR in fr\.perso|Process: fr\.perso/.test(l)).join('\n');
+}
 
 // ------------------------------------------------------------ Déroulé
 let done = 0;
@@ -89,7 +135,7 @@ async function finish() {
 (async () => {
   API = +await sh('getprop ro.build.version.sdk');
   await sh('logcat -c; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0');
-  await key('WAKEUP'); await sh('wm dismiss-keyguard');
+  await key('WAKEUP'); await sh('wm dismiss-keyguard; settings put secure show_ime_with_hard_keyboard 1');
 
   await step('Installation et premier lancement', async () => {
     await adb('install', '-r', '-g', DEBUG); await start(); await attach();
@@ -102,9 +148,26 @@ async function finish() {
   }
   await step('Page affichée en plein écran', async () => {
     assert(await ev(`!document.getElementById('tooOld')`), 'message « trop ancien » affiché à tort');
+    await sleep(2500);
     const [w, h, old] = await ev('[innerWidth, innerHeight, document.documentElement.classList.contains("old")]'); await shot('demo');
+    keep('fenetres.txt', await sh('dumpsys window displays; dumpsys window windows'));
     assert(w > h, `écran non couché : ${w}×${h}`);
-    return `${w}×${h}${old ? ', tailles calculées par la page' : ''}, ouverture au démarrage : ${(await text('bAuto')).split(': ')[1]}`;
+    return `${await edges()}${old ? ', tailles calculées par la page' : ''}, ouverture au démarrage : ${(await text('bAuto')).split(': ')[1]}`;
+  });
+  // Fenêtre d'aide d'Android « Affichage en plein écran » (premier lancement) : fermée pour la suite.
+  await sh(`settings put secure immersive_mode_confirmations confirmed; am force-stop ${APP}`); await sleep(1000); await start(); await attach();
+  await step('Autorisation refusée pour de bon : expliquée, puis fiche de l\'app', async () => {
+    if (API < 31) return 'non essayé avant Android 12';
+    const perms = ['BLUETOOTH_SCAN', 'BLUETOOTH_CONNECT'].map(p => `${APP} android.permission.${p}`);
+    for (const p of perms) await sh(`pm revoke ${p}; pm set-permission-flags ${p} user-fixed`);
+    await sleep(1000); await start(); await attach(); await until('page prête', 10000, () => ev('NATIVE && !!window.MFD'));
+    await sleep(1000); await click('cta'); const m = await until('explication', 10000, dlg); await shot('autorisation');
+    assert(/Appareils à proximité/.test(m), 'message : ' + m);
+    await click('dlgOk'); await until('fiche de l\'app', 10000, behind); await sleep(1500); await shot('fiche');
+    for (const p of perms) await sh(`pm clear-permission-flags ${p} user-fixed; pm grant ${p}`);
+    await key('BACK'); await until('retour à l\'app', 15000, inFront);
+    await until('recherche lancée toute seule', 15000, async () => /RECHERCHE/.test(await text('src')) || await dlg());
+    await until('fin de la recherche', 15000, dlg); await click('dlgNo');
   });
   await step('Bouton « connecter » sans adaptateur Bluetooth : message clair', async () => {
     await sh('svc bluetooth enable'); await sleep(3000);
@@ -125,8 +188,25 @@ async function finish() {
     for (const s of ['Huile : 92 °C', 'Boost demandé : disponible', '7 ont répondu, 4 défaut(s)']) assert(m.includes(s), 'résumé : ' + m);
   });
   await step('Partage du rapport', async () => {
-    await click('bShare'); await until('fenêtre de partage', 15000, behind); await sleep(1500); await shot('partage');
-    await key('BACK'); await until('retour à l\'app', 15000, inFront);
+    await click('bShare'); await until('fenêtre de partage', 15000, behind); await sleep(2500); await shot('partage');
+    await until('retour à l\'app', 20000, async () => { if (await inFront()) return true; await key('BACK'); await sleep(2000); return inFront(); });
+  });
+  await step('Clavier : le champ à remplir reste visible', async () => {
+    await page('p-set');
+    await ev(`(() => { const i = document.getElementById('th-iat-1'); i.scrollIntoView({ block: 'end' }); i.style.background = '#f0f'; i.style.color = '#f0f'; })()`);
+    await sleep(800);
+    const a = await pink(); assert(a, 'champ introuvable à l\'écran');
+    await sh(`input tap ${(a.l + a.r) >> 1} ${(a.t + a.b) >> 1}`);
+    await until('clavier', 10000, async () => /mInputShown=true/.test(await sh('dumpsys input_method'))); await sleep(2000);
+    const b = await pink(); await shot('clavier');
+    await key('MOVE_END'); await sh('input text 5'); await sleep(500);
+    const v = await ev(`document.getElementById('th-iat-1').value`);
+    await key('BACK'); await sleep(1500);
+    assert(await inFront(), 'le bouton retour a fermé l\'app au lieu du clavier');
+    await ev(`(() => { const i = document.getElementById('th-iat-1'); i.style.background = i.style.color = ''; i.value = 70; i.dispatchEvent(new Event('change')); i.blur(); })()`);
+    assert(/5/.test(v), 'saisie non reçue : ' + v);
+    assert(b && b.b - b.t > (a.b - a.t) * .7, 'champ caché par le clavier : ' + JSON.stringify([a, b]));
+    return `clavier fermé : ${await edges()}`;
   });
   await step('Annonce vocale sans plantage', async () => { await page('p-set'); await click('bVoice'); await sleep(3000); await click('bVoice'); await page('p-mon'); });
   await step('Bouton retour puis réouverture : la liaison est gardée', async () => {
@@ -148,7 +228,7 @@ async function finish() {
     if (!/uid=0/.test(await sh('id'))) return 'non essayé (Android sans accès « root »)';
     await sh(`am force-stop ${APP}; appops set ${APP} SYSTEM_ALERT_WINDOW allow`); await sleep(1000);
     await sh(`am broadcast -a android.intent.action.BOOT_COMPLETED -n ${APP}/.BootReceiver -f 0x20`);   // 0x20 : même si l'app est arrêtée
-    await until('app ouverte', 20000, inFront); await attach(); await live();
+    await until('app ouverte', 20000, inFront); await attach(); await live(); await edges();
     assert((await text('bAuto')).endsWith('OUI'), 'ouverture au démarrage : ' + await text('bAuto'));
   });
   assert(!errors.length, 'erreurs dans la page : ' + errors.join(' | '));
@@ -156,6 +236,9 @@ async function finish() {
 })().catch(async e => {
   console.log('✗ ' + e.message); try { await shot('echec'); } catch (x) {}
   try { console.log('page :', await ev(`JSON.stringify({ link, src: document.getElementById('src').textContent, log: LOG.slice(0, 12) })`)); } catch (x) {}
-  console.log('devant :', await front(), '\n' + await crashes() + '\n' + await sh(`logcat -d -t 400 | grep -i "mfd\\|AndroidRuntime\\|chromium" | tail -40`));
+  console.log('devant :', await front(), '\n' + await crashes());
+  keep('fenetres-echec.txt', await sh('dumpsys window displays; dumpsys window windows'));
+  const log = fs.readFileSync(path.join(OUT, `android${API}-journal.txt`), 'utf8').split('\n');
+  console.log(log.filter(l => /perso|chromium|AndroidRuntime|DEBUG  |libc  |Fatal signal/i.test(l)).slice(-70).join('\n'));
   process.exit(1);
 });

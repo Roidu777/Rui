@@ -13,6 +13,7 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,6 +30,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import org.json.JSONObject
 import java.util.Locale
 
@@ -48,6 +50,7 @@ class MainActivity : Activity() {
     private var afterPermission: (() -> Unit)? = null
     private var byUser = false             // autorisation demandée après un appui sur « connecter », pas au lancement
     private var blocked = false            // autorisation refusée pour de bon : Android ne redemandera plus
+    private var explained = false          // … et l'écran l'a expliqué : l'appui suivant (RÉESSAYER) ouvre la fiche de l'app
     private var tts: TextToSpeech? = null
 
     /** Bluetooth activé après le lancement (démarrage du boîtier) ou coupé puis remis : la liaison suit. */
@@ -87,7 +90,8 @@ class MainActivity : Activity() {
                 return true
             }
         }
-        setContentView(web)
+        setContentView(fullScreen(web))
+        hideSystemBars()
         web.loadUrl("file:///android_asset/index.html")
 
         OBD.init(this)
@@ -106,7 +110,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (ready) sendAutoStart()                 // retour des paramètres Android : réglage peut-être changé
-        if (blocked && missingPermissions().isEmpty()) { blocked = false; search() }
+        if (blocked && missingPermissions().isEmpty()) { blocked = false; if (!OBD.isUp && !OBD.isConnecting) search() }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -231,7 +235,10 @@ class MainActivity : Activity() {
     private fun withPermissions(user: Boolean, action: () -> Unit) {
         val missing = missingPermissions()
         if (missing.isEmpty()) { action(); return }
-        if (user && blocked) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); return }
+        if (user && blocked) {
+            if (explained) { explained = false; open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS) } else refused(true)
+            return
+        }
         afterPermission = action; byUser = user
         requestPermissions(missing.toTypedArray(), 1)
     }
@@ -241,25 +248,59 @@ class MainActivity : Activity() {
         val action = afterPermission; afterPermission = null
         if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) { action?.invoke(); return }
         blocked = results.isNotEmpty() && missingPermissions().any { !shouldShowRequestPermissionRationale(it) }
+        refused(byUser)
+    }
+
+    private fun refused(user: Boolean) {
         val what = if (Build.VERSION.SDK_INT >= 31) "Appareils à proximité" else "Position"
         val m = "Autorisation « $what » refusée : sans elle, Android ne laisse pas MFD chercher l'adaptateur." +
             if (blocked) "\n\nRÉESSAYER ouvre la fiche de l'app : Autorisations → $what → Autoriser." else ""
-        if (byUser) notFound(m) else main.postDelayed({ js("MFD.log(${JSONObject.quote(m)})") }, 500)
+        if (user) { explained = blocked; notFound(m) } else main.postDelayed({ js("MFD.log(${JSONObject.quote(m)})") }, 500)
     }
 
     // ---------------------------------------------------------------- Plein écran
 
+    /** La page occupe tout l'écran, sauf ce qu'Android y garde : encoche, barre impossible à cacher, clavier. */
+    private fun fullScreen(page: View): View {
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
+        return FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(page)
+            setOnApplyWindowInsetsListener { v, i ->
+                val r = kept(i)
+                v.setPadding(r.left, r.top, r.right, r.bottom)
+                @Suppress("DEPRECATION")
+                if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED else i.consumeSystemWindowInsets()
+            }
+        }
+    }
+
+    private fun kept(i: WindowInsets): Rect {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val k = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+            return Rect(k.left, k.top, k.right, k.bottom)
+        }
+        @Suppress("DEPRECATION")
+        val r = Rect(i.systemWindowInsetLeft, i.systemWindowInsetTop, i.systemWindowInsetRight, i.systemWindowInsetBottom)
+        if (Build.VERSION.SDK_INT >= 28) i.displayCutout?.let {
+            r.set(maxOf(r.left, it.safeInsetLeft), maxOf(r.top, it.safeInsetTop), maxOf(r.right, it.safeInsetRight), maxOf(r.bottom, it.safeInsetBottom))
+        }
+        return r
+    }
+
     private fun hideSystemBars() {
         if (Build.VERSION.SDK_INT >= 30) {
             window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.hide(WindowInsets.Type.systemBars())
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         } else {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN
-                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
         }
     }
 }
