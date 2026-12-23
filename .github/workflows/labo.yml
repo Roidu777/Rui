@@ -3,7 +3,7 @@ name: Labo CarPlay
 on:
   push:
     branches: [claude/sweet-dirac-a311rs]
-    paths: ['.github/workflows/labo.yml']
+    paths: ['ecran-mfd-a4/labo/relance.txt']
 concurrency: { group: labo-carplay, cancel-in-progress: true }
 jobs:
   labo:

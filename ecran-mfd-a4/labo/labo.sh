@@ -3,10 +3,9 @@
 . labo/commun.sh
 RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['isAvailable'] and x['platform']=='iOS']; r.sort(key=lambda x:[int(n) for n in x['version'].split('.')]); print(r[-1]['identifier'])")
 U=$(xcrun simctl create MFD com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RT"); echo "$U" > /tmp/udid; echo "$RT $U"
-xcrun simctl boot "$U" & swiftc -O -o clic labo/clic.swift &
 sudo ifconfig lo0 alias 192.168.0.10 255.255.255.255; nohup node labo/adaptateur.js > /tmp/adaptateur.txt 2>&1 &
 cp labo/page.html index.html
-bash labo/construire.sh
+heure construction; bash labo/construire.sh; heure construite; xcrun simctl boot "$U"; swiftc -o clic labo/clic.swift
 xcrun simctl bootstatus "$U" -b | tail -2; heure allumé
 xcrun simctl install "$U" carplay/build/Debug-iphonesimulator/MFD.app
 open -a Simulator --args -CurrentDeviceUDID "$U"; sleep 12

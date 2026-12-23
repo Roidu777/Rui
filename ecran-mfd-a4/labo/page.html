@@ -1528,7 +1528,12 @@ setInterval(carTick,1000);
 // On les remplace tout de suite par un message ; si la page tourne encore, le vrai affichage revient à la seconde suivante.
 document.addEventListener('visibilitychange',()=>{
   if(!car.on) return;
-  if(document.visibilityState!=='hidden'){ if(car.snd.paused) car.snd.play().catch(()=>{}); carTick(); return; }
+  if(document.visibilityState!=='hidden'){
+    carTick();       // le son a pu être coupé par iOS ou remplacé par de la musique : on demande avant de le relancer
+    setTimeout(()=>{ if(car.on && car.snd.paused && document.visibilityState!=='hidden')
+      ask('L\'écran de la voiture est en pause.','REPRENDRE','PLUS TARD').then(ok=>{ if(ok) car.snd.play().catch(()=>{}); }); },700);
+    return;
+  }
   car.last=''; px.setTransform(2,0,0,2,0,0); px.fillStyle=C.bg; px.fillRect(0,0,300,300);
   carText('EN PAUSE',150,140,44,C.warn); carText('rouvrez MFD',150,180,24,C.mid); carText('sur l\'iPhone',150,210,24,C.mid);
   carShow(['EN PAUSE','Rouvrez MFD sur l\'iPhone','MFD A4']);

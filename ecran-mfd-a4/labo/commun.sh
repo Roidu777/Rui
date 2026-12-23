@@ -4,7 +4,8 @@ heure(){ echo "--- $(date +%T) $*"; }
 vue(){ xcrun simctl io "$U" screenshot --display=external "$OUT/$1.png" >/dev/null 2>&1; }
 tel(){ xcrun simctl io "$U" screenshot "$OUT/$1-tel.png" >/dev/null 2>&1; }
 mac(){ screencapture -x "$OUT/$1-mac.png"; }
-film(){ xcrun simctl io "$U" recordVideo --display=external --codec=h264 --force "$OUT/$1.mov" >/dev/null 2>&1 & local p=$!; sleep "$2"; kill -INT $p; wait $p; }
+film(){ set -m; xcrun simctl io "$U" recordVideo --display=external --codec=h264 --force "$OUT/$1.mov" >/dev/null 2>&1 & local p=$!; set +m      # set -m : sinon bash fait ignorer l'arrêt (SIGINT) au film
+  sleep "$2"; kill -INT $p; for i in $(seq 1 16); do kill -0 $p 2>/dev/null || return 0; sleep .5; done; echo "film $1 bloqué"; kill -9 $p; }
 lance(){ SIMCTL_CHILD_MFD_JS="$1" xcrun simctl launch --terminate-running-process "$U" fr.perso.mfd; }
 # Éléments visibles d'une fenêtre du simulateur (nom, rôle, position, taille).
 ax(){ osascript -l JavaScript - "$1" <<'J'
@@ -16,3 +17,6 @@ function run(a){ const p=Application('System Events').processes.byName('Simulato
   return out.join('\n'); }
 J
 }
+# Menu du simulateur : menu <menu> <élément>, et écran externe : ecran <CarPlay|Disabled>.
+menu(){ osascript -e 'tell application "Simulator" to activate' -e "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"$2\" of menu 1 of menu bar item \"$1\" of menu bar 1"; }
+ecran(){ osascript -e 'tell application "Simulator" to activate' -e "tell application \"System Events\" to tell process \"Simulator\" to click (first menu item of menu 1 of menu item \"External Displays\" of menu 1 of menu bar item \"I/O\" of menu bar 1 whose name starts with \"$1\")"; }
