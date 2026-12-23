@@ -27,5 +27,9 @@ tell application "System Events" to tell process "Simulator"
 end tell
 A
 mac 2; osascript -e 'tell application "System Events" to tell process "Simulator" to click button "Run" of (first window whose name does not start with "MFD")'
-sleep 12; vue 3; mac 3; ./clic liste; xcrun simctl io "$U" enumerate | grep -iE "class|size|pixel" | head -20
-heure fini
+sleep 12; vue 3; mac 3; ranger; swiftc -o ou labo/ou.swift; heure ouvert
+sips -g pixelWidth -g pixelHeight "$OUT/3.png" | tail -2
+# Touche l'icône au-dessus d'un nom lu sur l'écran CarPlay
+icone(){ local p; vue tmp; p=$(./ou "$OUT/tmp.png" "$1") || { echo "pas vu : $1"; return 1; }; set -- $p; echo "icône vers $1 $(($2-60))"; ./clic carplay "$1" $(($2-60)); }
+lance "webkit.messageHandlers.mfd.postMessage('connectWifi'); showPage('p-set'); carStart()"; sleep 9; vue 4; mac 4
+icone "Now Playing"; sleep 5; vue 5; mac 5; sleep 2; vue 6; heure fini
