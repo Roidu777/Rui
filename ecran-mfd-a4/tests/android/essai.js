@@ -141,17 +141,29 @@ async function crashes() {
 }
 
 // ------------------------------------------------------------ Déroulé
-let done = 0;
+let done = 0, failed = 0;
 async function step(name, fn) {
-  const t = Date.now(), note = await fn(); done++;
-  console.log(`✓ ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)${note ? ' — ' + note : ''}`);
+  const t = Date.now(), time = () => `(${((Date.now() - t) / 1000).toFixed(1)} s)`;
+  try { const note = await fn(); done++; console.log(`✓ ${name} ${time()}${note ? ' — ' + note : ''}`); }
+  catch (e) {          // on note l'échec et on continue : les étapes suivantes ont souvent aussi quelque chose à apprendre
+    failed++; console.log(`✗ ${name} ${time()} : ${e.message}`);
+    if (!ws) throw new Error('la page de l\'app ne répond pas : essai arrêté');
+    await state('echec-' + failed);
+    if (await dead()) await start(); await attach();
+  }
+}
+// Pour comprendre un échec : ce qu'affichent l'écran et la page à ce moment-là.
+async function state(name) {
+  try { await shot(name); } catch (e) {}
+  try { console.log('  page :', await ev(`JSON.stringify({ link, src: document.getElementById('src').textContent, log: LOG.slice(0, 12) })`)); } catch (e) {}
+  console.log('  devant :', await front());
 }
 async function finish() {
   await step('Version livrée (release) : installée par-dessus, elle s\'ouvre', async () => {
     await adb('install', '-r', '-g', RELEASE); await start(); await sleep(9000); await shot('release');
     assert(/^\d+/.test(await sh('pidof ' + APP)) && await inFront(), 'app non affichée');
   });
-  const c = await crashes(); assert(!c, 'plantage :\n' + c);
+  const c = await crashes(); assert(!c, 'plantage :\n' + c); assert(!failed, `${failed} étape(s) en échec`);
   console.log(`\n${done} étapes réussies, aucun plantage`);
   quit(0);
 }
@@ -315,9 +327,7 @@ async function finish() {
   assert(!errors.length, 'erreurs dans la page : ' + errors.join(' | '));
   await finish();
 })().catch(async e => {
-  console.log('✗ ' + e.message); try { await shot('echec'); } catch (x) {}
-  try { console.log('page :', await ev(`JSON.stringify({ link, src: document.getElementById('src').textContent, log: LOG.slice(0, 12) })`)); } catch (x) {}
-  console.log('devant :', await front(), '\n' + await crashes());
+  console.log('✗ ' + e.message + '\n' + await crashes());
   keep('fenetres-echec.txt', await sh('dumpsys window displays; dumpsys window windows'));
   const log = fs.readFileSync(path.join(OUT, `android${API}-journal.txt`), 'utf8').split('\n');
   console.log(log.filter(l => /perso|chromium|AndroidRuntime|DEBUG  |libc  |Fatal signal/i.test(l)).slice(-70).join('\n'));

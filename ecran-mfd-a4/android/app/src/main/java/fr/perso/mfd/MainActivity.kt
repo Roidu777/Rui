@@ -278,7 +278,8 @@ class MainActivity : Activity() {
     private fun rescueDisplay() {
         val version = web.settings.userAgentString.substringAfter("Chrome/", "?").substringBefore(' ')
         val last = (prefs.getString("drawing", null) ?: "").split('/')     // resté là : le lancement précédent n'a pas tenu 15 s
-        if (last.size == 2 && last[0] == version && crashed(last[1].toInt())) prefs.edit().putString("rescue", version).commit()
+        if (last.size == 2 && last[0] == version && crashed(last[1].toInt()))
+            prefs.edit().putString("rescue", version).remove("drawing").commit()
         rescued = prefs.getString("rescue", null) == version
         if (rescued) web.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         else { prefs.edit().putString("drawing", "$version/${Process.myPid()}").commit(); main.postDelayed(drawn, 15000) }
