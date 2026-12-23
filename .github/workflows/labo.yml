@@ -1,4 +1,4 @@
-# Provisoire : essais sur un écran CarPlay simulé (simulateur d'iPhone d'un Mac de GitHub).
+# Provisoire : essais sur un écran CarPlay simulé (simulateur d'iPhone d'un Mac de GitHub), par étapes.
 name: Labo CarPlay
 on:
   push:
