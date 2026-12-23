@@ -56,14 +56,16 @@ CarPlay ne transmet pas les touchers directement à l'écran personnalisé. On u
 ## Bon à savoir
 
 - L'app lit l'OBD elle-même (même logique que la page web) et envoie les valeurs aux deux écrans, téléphone et CarPlay.
+  Boost, papillon et vitesse sont lus ensemble et en priorité ; une valeur que la voiture ne donne plus s'efface.
 - **Température d'huile** : trouvée automatiquement sur le calculateur Simos 18 (2.0 TFSI DMSA), en session normale ou
   en session de diagnostic étendue (lecture seule). Si elle n'est pas trouvée, la 4e case affiche la **charge moteur**.
 - **Boost** = pression collecteur − pression atmosphérique. Le repère ▲ montre le boost **demandé** par le calculateur
   quand il est disponible (vérifié par rapport à la pression réelle).
 - Indicateur en haut : **CONNEXION…**, **OBD** (données en direct), **CONTACT ?** (contact coupé : reprise automatique,
-  tension batterie affichée), **LIAISON PERDUE** (reconnexion automatique). Sans données, les valeurs affichent « -- ».
+  tension batterie affichée), **LIAISON PERDUE** (reconnexion automatique, y compris si le Bluetooth de l'iPhone a été
+  coupé puis remis). Sans données, les valeurs affichent « -- ».
   Sans adaptateur choisi, l'écran tourne en **mode démo** (filigrane « DÉMO »).
-- L'onglet **DIAG** (codes défaut, scan des calculateurs) est disponible dans la version web (Bluefy) : l'app iPhone fait
+- L'onglet **DIAG** (test complet, codes défaut, scan des calculateurs) est disponible dans la version web (Bluefy) : l'app iPhone fait
   l'affichage.
 - Une app de type « navigation » qui ne fait pas de navigation serait refusée sur l'App Store. Ce projet est fait pour **votre usage personnel**, installé depuis Xcode. Avec un compte payant, l'app installée reste valable 1 an avant d'être réinstallée.
 

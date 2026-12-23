@@ -2,7 +2,8 @@
 
 Le MMI de l'Audi n'accepte pas d'application extérieure. Un **boîtier « CarPlay → Android »** (« AI Box ») contourne ça :
 il se branche sur le port USB CarPlay, l'Audi le prend pour un iPhone et affiche son écran (tactile compris).
-Le boîtier fait tourner Android, donc l'app **MFD** (`app-release.apk`, version 2.0) peut y être installée.
+Le boîtier fait tourner Android, donc l'app **MFD** (`MFD-2.1.apk`) peut y être installée. Elle marche aussi sur une
+tablette ou un téléphone Android (Android 7 ou plus récent) fixé dans la voiture.
 
 ## Choisir le boîtier
 
@@ -13,17 +14,20 @@ Le boîtier fait tourner Android, donc l'app **MFD** (`app-release.apk`, version
 
 ## Installer l'app
 
-1. Copiez `app-release.apk` sur une clé USB / carte micro-SD, ou téléchargez-le directement sur le boîtier.
+1. Copiez `MFD-2.1.apk` sur une clé USB / carte micro-SD, ou téléchargez-le directement sur le boîtier.
 2. Sur le boîtier : ouvrez le fichier avec le gestionnaire de fichiers → **Installer**.
    Si Android bloque : autorisez « Installer des applis inconnues » pour le gestionnaire de fichiers.
 3. Ouvrez **MFD** → acceptez l'autorisation **Appareils à proximité / Bluetooth**.
+
+Mise à jour : installez la nouvelle version par-dessus l'ancienne, les réglages sont gardés.
 
 ## Connecter l'OBD
 
 - Fermez toute autre app OBD (sur le boîtier **et** sur votre téléphone, sinon le téléphone garde l'adaptateur).
 - MFD → **RÉGLAGES** → **CONNEXION BLUETOOTH (ELM327)** → choisissez l'adaptateur (« OBD BLE », « OBDII »…).
-  Raccourci : touchez l'indicateur **DÉMO** en haut de l'écran.
-- Ensuite, **à chaque démarrage, l'app se reconnecte toute seule**, même si l'adaptateur s'éteint et se rallume.
+  Raccourci : le grand bouton **CONNECTER L'ADAPTATEUR OBD** de la première page.
+- Ensuite, **à chaque démarrage, l'app se reconnecte toute seule**, même si l'adaptateur s'éteint et se rallume, ou si le
+  Bluetooth du boîtier ne s'allume qu'après l'app.
   Contact coupé, l'indicateur affiche **CONTACT ?** puis la lecture reprend seule dès que le contact est mis.
 - Fonctionne avec les adaptateurs Bluetooth LE, Bluetooth classique (appairez-le d'abord dans les paramètres Android, code
   souvent 1234 ou 0000) et Wi-Fi (bouton **CONNEXION WI-FI**, après avoir rejoint le Wi-Fi de l'adaptateur).
@@ -33,7 +37,9 @@ Le boîtier fait tourner Android, donc l'app **MFD** (`app-release.apk`, version
 
 L'app affiche la même page que la version web et lui fournit seulement la liaison (Bluetooth LE, Bluetooth classique ou
 Wi-Fi). Toutes les fonctions sont donc identiques sur le téléphone et sur l'écran de l'Audi : boost demandé, huile Simos 18,
-chronos 0-100 / 80-120, onglet **DIAG** complet (codes défaut, scan des calculateurs, rapport technique), thèmes, alertes.
+chronos 0-100 / 80-120, onglet **DIAG** complet (test complet, codes défaut, scan des calculateurs), thèmes, alertes.
+En plus : **DIAG → PARTAGER** envoie le rapport par e-mail ou messagerie, et l'annonce vocale des alertes utilise la voix
+d'Android (si une voix française est installée).
 
 ## Démarrage automatique avec la voiture
 
@@ -44,4 +50,8 @@ chronos 0-100 / 80-120, onglet **DIAG** complet (codes défaut, scan des calcula
 ## Bon à savoir
 
 - Bouton retour : l'app passe en arrière-plan ; la liaison avec l'adaptateur reste ouverte et l'affichage reprend dès qu'on revient sur MFD.
+- L'app garde l'écran allumé tant qu'elle est affichée.
+- L'affichage est le même sur un vieux boîtier ou une vieille tablette jamais mis à jour (à partir d'Android 9). Si l'app
+  affiche « Le composant web de cet appareil est trop ancien », mettez à jour **Android System WebView** et **Chrome** dans
+  le Play Store.
 - L'APK est signé avec une clé de développement : si une mise à jour refuse de s'installer (« conflit avec un package existant »), désinstallez d'abord l'ancienne version (les réglages de la page sont alors remis à zéro).

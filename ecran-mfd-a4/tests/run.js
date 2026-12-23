@@ -490,11 +490,14 @@ test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaiso
 });
 
 // ------------------------------------------------------------ Affichage
-test('Affichage : rien de coupé ni hors écran, sur les 5 pages, couché et debout', async () => {
-  const p = await open({}, { width: 750, height: 320 }), bad = [];
-  const check = async (w, h, etat) => {
+const PAGES = ['p-mon', 'p-graph', 'p-lap', 'p-diag', 'p-set'];
+const SIZES = [[667, 331], [844, 340], [932, 390], [390, 664], [320, 500], [430, 850], [1024, 600], [1540, 720], [768, 1024], [1024, 768]];
+// Liste des défauts d'affichage, pour chaque taille d'écran et chaque page.
+async function layout(p, etat) {
+  const bad = [];
+  for (const [w, h] of SIZES) {
     await p.setViewportSize({ width: w, height: h });
-    for (const id of ['p-mon', 'p-graph', 'p-lap', 'p-diag', 'p-set']) {
+    for (const id of PAGES) {
       await page(p, id); await p.waitForTimeout(120);
       const r = await p.evaluate(() => {
         const out = [], m = document.querySelector('main.active'), W = innerWidth, seen = e => e.getClientRects().length > 0;
@@ -505,6 +508,12 @@ test('Affichage : rien de coupé ni hors écran, sur les 5 pages, couché et deb
           if (b.right > W + 1 || b.left < -1) out.push('hors écran : ' + nom(e));
           else if (s.overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1) out.push('coupé : ' + nom(e));
           else if (e.classList.contains('card') && e.scrollWidth > e.clientWidth + 1) out.push('déborde de sa case : ' + nom(e));
+        }
+        for (const e of [...m.querySelectorAll('button'), ...document.querySelectorAll('nav button')]) {   // texte des boutons à l'aise
+          if (!seen(e)) continue;
+          const q = document.createRange(); q.selectNodeContents(e);
+          const t = q.getBoundingClientRect(), b = e.getBoundingClientRect(), room = e.closest('nav') ? 0 : 3;
+          if (t.left < b.left + room || t.right > b.right - room || t.top < b.top || t.bottom > b.bottom) out.push('bouton trop serré : ' + nom(e));
         }
         for (const e of m.querySelectorAll('input[placeholder]')) {   // texte d'exemple entièrement visible
           const c = document.createElement('canvas').getContext('2d'), s = getComputedStyle(e); c.font = s.fontSize + ' ' + s.fontFamily;
@@ -518,13 +527,63 @@ test('Affichage : rien de coupé ni hors écran, sur les 5 pages, couché et deb
       });
       r.forEach(x => bad.push(`${etat} ${w}×${h} ${id} ${x}`));
     }
-  };
-  const sizes = [[667, 331], [844, 340], [932, 390], [390, 664], [320, 500], [430, 850], [1024, 600], [1540, 720], [768, 1024]];
-  for (const [w, h] of sizes) await check(w, h, 'démo');
+    // Fenêtre de question avec le texte le plus long : boutons entiers et toujours à l'écran.
+    (await p.evaluate(() => {
+      ask('Effacer les codes défaut ? '.repeat(16), 'COPIER LE RAPPORT', 'FERMER');
+      const out = [], q = document.querySelector('#dlg .box'), B = q.getBoundingClientRect();
+      if (B.left < 0 || B.right > innerWidth || B.top < 0 || B.bottom > innerHeight) out.push('fenêtre hors écran');
+      if (q.scrollWidth > q.clientWidth + 1) out.push('fenêtre trop large');
+      for (const id of ['dlgOk', 'dlgNo']) {
+        const e = document.getElementById(id), r = document.createRange(); r.selectNodeContents(e);
+        const t = r.getBoundingClientRect(), b = e.getBoundingClientRect();
+        if (t.left < b.left + 4 || t.right > b.right - 4 || r.getClientRects().length > 1) out.push('bouton trop serré : ' + e.textContent);
+      }
+      dlgEnd(false);
+      return out;
+    })).forEach(x => bad.push(`${etat} ${w}×${h} question ${x}`));
+  }
+  return bad;
+}
+const clean = bad => assert(!bad.length, bad.length + ' défaut(s) :\n     ' + bad.slice(0, 30).join('\n     '));
+
+test('Affichage : rien de coupé ni hors écran, sur les 5 pages, couché et debout', async () => {
+  const p = await open({}, { width: 750, height: 320 }), bad = await layout(p, 'démo');
   await p.setViewportSize({ width: 900, height: 420 }); await connect(p); await p.waitForTimeout(1200);
   await p.evaluate(() => { S.boost = MAX.boost = -1; });
-  for (const [w, h] of sizes) await check(w, h, 'direct');
-  assert(!bad.length, bad.length + ' défaut(s) :\n     ' + bad.slice(0, 30).join('\n     '));
+  clean(bad.concat(await layout(p, 'direct')));
+  return p;
+});
+
+// Boîtier ou tablette Android jamais mis à jour : pas de clamp(), min(), max(), ni d'espacement dans les rangées.
+test('Moteur web ancien : même affichage que sur un appareil récent, sinon message clair', async () => {
+  const p = await open({ old: true }), ref = await open();
+  await connect(p); await connect(ref); await p.waitForTimeout(800);
+  assert(await p.evaluate(() => document.documentElement.classList.contains('old')), 'moteur ancien non reconnu');
+  const sizes = q => q.evaluate(() => {
+    const o = {};
+    for (const s of ['header', '#src', 'nav button', 'main.active .card', 'main.active .label', 'main.active .val', 'main.active .bar', '#gtabs button', '#lapNow', '#spdRpm', '.btns button', '#p-diag button', '#p-set button'])
+      [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).forEach((e, i) => { const b = e.getBoundingClientRect(); o[s + ' ' + i] = [b.left, b.top, b.width, b.height, parseFloat(getComputedStyle(e).fontSize)]; });
+    return o;
+  });
+  const diff = [];
+  for (const [w, h] of SIZES) for (const q of [p, ref]) await q.setViewportSize({ width: w, height: h }).then(async () => {
+    for (const id of PAGES) {
+      await page(q, id);
+      const s = await sizes(q); (q.seen = q.seen || {})[w + '×' + h + ' ' + id] = s;
+    }
+  });
+  for (const k in ref.seen) for (const e in ref.seen[k]) {
+    const a = ref.seen[k][e], b = (p.seen[k] || {})[e];
+    if (!b) diff.push(`${k} ${e} absent`);
+    else if (e !== '#src 0' && a.some((v, i) => Math.abs(v - b[i]) > 3)) diff.push(`${k} ${e} : ${a.map(Math.round)} → ${b.map(Math.round)}`);
+  }
+  await ref.context().close();
+  assert(!diff.length, diff.length + ' écart(s) :\n     ' + diff.slice(0, 30).join('\n     '));
+  clean(await layout(p, 'ancien'));
+  // Encore plus vieux : le programme ne se charge pas du tout.
+  const n = await p.context().newPage();
+  await n.setContent(fs.readFileSync(path.resolve(__dirname, '..', 'index.html'), 'utf8').replace('const VERSION=', 'const VERSION=@'));
+  await until(n, () => { const e = document.getElementById('tooOld'); return e && getComputedStyle(e).visibility === 'visible'; }, 'message « trop ancien »', 5000);
   return p;
 });
 

@@ -1,7 +1,8 @@
 # Tests automatiques de l'écran MFD
 
 `simulateur.js` imite un adaptateur **ELM327** branché sur l'Audi (calculateur moteur Simos 18, boîte, quelques calculateurs
-avec codes défaut). Il est injecté dans la page `index.html`, qui croit parler à un vrai adaptateur Bluetooth, à l'app Android
+avec codes défaut), d'après la documentation de l'ELM327 : écho, en-têtes, filtres, contrôle de flux, réponses de plusieurs
+calculateurs mélangées. Il est injecté dans la page `index.html`, qui croit parler à un vrai adaptateur Bluetooth, à l'app Android
 ou à l'app iPhone. `run.js` déroule les scénarios dans Chromium (Playwright) et vérifie ce qui s'affiche.
 
 ## Lancer les tests
@@ -10,26 +11,39 @@ ou à l'app iPhone. `run.js` déroule les scénarios dans Chromium (Playwright) 
 cd ecran-mfd-a4/tests
 npm install --no-save playwright@1.63.0
 npx playwright install chromium
-node run.js            # tous les scénarios
+node run.js            # tous les scénarios (environ 1 minute)
 node run.js DIAG       # seulement ceux dont le nom contient « DIAG »
 ```
+
+Les scénarios tournent en même temps, un par processeur ; ceux qui mesurent des temps passent à la fin, à part.
 
 Les tests tournent aussi tout seuls sur GitHub à chaque modification de la page (`.github/workflows/mfd-tests.yml`).
 
 ## Ce qui est vérifié
 
-- Mode démo (valeurs simulées, filigrane DÉMO).
-- Connexion Bluetooth : lecture groupée de plusieurs valeurs par requête, réponse rapide, huile Audi en session étendue,
-  boost demandé, tension batterie.
-- Adaptateur « simple » (sans lecture groupée ni réponse rapide).
-- Contact coupé puis remis : attente, reprise automatique, aucune valeur perdue.
-- Liaison perdue : « -- » partout (jamais de valeur inventée), puis reconnexion automatique.
+**Liaison et lecture**
+- Mode démo (valeurs simulées, filigrane, bouton de connexion) ; rien de la démo ne reste après la connexion.
+- Connexion Bluetooth : lecture groupée, réponse rapide, huile Audi en session étendue, boost demandé, tension batterie.
+- **Au rythme d'un vrai adaptateur** : connexion, test complet, puis reprise normale.
+- La valeur de la page affichée est lue le plus souvent, sans oublier les autres.
+- Adaptateur simple (sans lecture groupée ni réponse rapide), clone qui garde ses filtres ou sans contrôle de flux.
+- Contact coupé puis remis, y compris pendant la recherche de l'huile ; adaptateur qui redémarre au démarrage du moteur.
+- Liaison perdue : « -- » partout (jamais de valeur inventée), reconnexion automatique, maximums gardés.
+- Réponse en retard (pas de décalage), envoi raté sans déconnexion, Bluetooth figé à la connexion.
+- Valeur que la voiture ne donne plus : effacée au lieu de rester figée.
+- Huile en session normale, calculateur qui refuse l'OBD en session étendue, retour à la charge moteur.
+
+**Affichage et diagnostic**
+- Test complet : résumé, rapport copié, jamais de numéro VIN dedans, message clair s'il est interrompu.
+- Onglet DIAG : codes OBD par calculateur (trames multiples), VIN, scan, effacement confirmé, reprise de la lecture.
+- Rien de coupé, de serré ni hors écran sur les 5 pages, dans 10 tailles d'écran, couché et debout.
+- Moteur web ancien (boîtier Android jamais mis à jour) : même affichage que sur un appareil récent, sinon message clair.
+- Alerte de température (bandeau, voix), moteur froid en bleu, thème, témoin de rapport, glissement entre pages.
 - Chronos 0-100 et 80-120 km/h.
-- Onglet DIAG : codes OBD (trames multiples), VIN, scan des calculateurs, effacement, reprise de la lecture.
-- Rapport technique copiable, alerte de température d'eau.
-- Huile en session normale, et calculateur qui refuse l'OBD en session étendue.
 - App Android (la page dialogue avec l'adaptateur à travers l'app) et app iPhone (valeurs et état envoyés par l'app).
-- Thème mémorisé, témoin de passage de rapport, affichage portrait sans débordement.
+
+`ios/main.swift` fait la même chose pour le code de l'app iPhone (`carplay/MFD/OBDManager.swift`) : 55 vérifications,
+lancées sur un Mac par `.github/workflows/ios-mfd.yml` avant la compilation de l'app.
 
 ## Limites
 
