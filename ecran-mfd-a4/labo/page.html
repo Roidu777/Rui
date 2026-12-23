@@ -1576,9 +1576,11 @@ $('bCar').onclick=()=>{ car.on?carStop():carStart(); };
 $('bCarView').onclick=()=>carView(1);
 if((IOS_APP || IPHONE && !NATIVE) && 'mediaSession' in navigator){
   $('carCard').hidden=false; carUi();
-  // Déjà utilisé : l'affichage reprend tout seul dans l'app, au premier toucher dans un navigateur (iOS n'y démarre pas de son sans toucher).
+  // Déjà utilisé : l'affichage reprend tout seul dans l'app. Dans un navigateur, il faut un toucher : celui qui connecte l'adaptateur,
+  // ou le suivant. Jamais en mode démo : la page rouverte à la maison couperait la musique.
   const again=()=>{ if(!car.on && !CARPLAY && store.get(CAR_KEY,false)) carStart(); };
-  if(IOS_APP) setTimeout(again,1500); else addEventListener('click',e=>{ if(!e.target.closest('#carCard')) again(); },true);
+  if(IOS_APP) setTimeout(again,1500);
+  else addEventListener('click',e=>{ const t=e.target; if(!t.closest('#carCard') && (link!=='demo' || t.closest('#bObd,#cta') || srcEl.contains(t))) again(); },true);
 }
 
 // ================================================================ Diagnostic
