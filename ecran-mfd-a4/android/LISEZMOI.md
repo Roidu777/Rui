@@ -24,8 +24,9 @@ Mise à jour : installez la nouvelle version par-dessus l'ancienne, les réglage
 ## Connecter l'OBD
 
 - Fermez toute autre app OBD (sur le boîtier **et** sur votre téléphone, sinon le téléphone garde l'adaptateur).
-- MFD → **RÉGLAGES** → **CONNEXION BLUETOOTH (ELM327)** → choisissez l'adaptateur (« OBD BLE », « OBDII »…).
-  Raccourci : le grand bouton **CONNECTER L'ADAPTATEUR OBD** de la première page.
+- MFD → **RÉGLAGES** → **CONNEXION BLUETOOTH (ELM327)**, ou le grand bouton **CONNECTER L'ADAPTATEUR OBD** de la première
+  page. S'il n'y a qu'un adaptateur OBD en vue (« OBD BLE », « OBDII »…), la connexion se fait toute seule ; sinon, choisissez
+  le vôtre dans la liste.
 - La recherche dure 5 secondes au plus. Si rien n'est trouvé, un message dit quoi vérifier (contact, autre app OBD ouverte,
   Bluetooth éteint, autorisation refusée…) et propose de réessayer.
 - Ensuite, **à chaque démarrage, l'app se reconnecte toute seule**, même si l'adaptateur s'éteint et se rallume, ou si le
@@ -57,4 +58,8 @@ d'Android (si une voix française est installée).
 - L'affichage est le même sur un vieux boîtier ou une vieille tablette jamais mis à jour (à partir d'Android 9). Si l'app
   affiche « Le composant web de cet appareil est trop ancien », mettez à jour **Android System WebView** et **Chrome** dans
   le Play Store.
+- **L'app se ferme toute seule juste après son ouverture ?** Rouvrez-la. Certains composants web jamais mis à jour (constaté
+  avec la version 74, celle d'origine d'Android 10) plantent quand ils dessinent la page avec la puce graphique. Au lancement
+  suivant, MFD s'en passe : c'est l'« affichage de secours », sans lueurs et un peu moins fluide, signalé dans le journal de
+  l'onglet DIAG. Mettre à jour **Android System WebView** rend l'affichage normal.
 - L'APK est signé avec une clé de développement : si une mise à jour refuse de s'installer (« conflit avec un package existant »), désinstallez d'abord l'ancienne version (les réglages de la page sont alors remis à zéro).

@@ -70,7 +70,7 @@ jobs:
       - name: Faux adaptateur Bluetooth LE
         if: matrix.ble
         run: |
-          python3 -m venv ble && ble/bin/pip install -q bumble==0.0.236
+          python3 -m venv ble && ble/bin/pip install -q bumble==0.0.236 grpcio protobuf
           echo "BLE=$PWD/ble/bin/python" >> "$GITHUB_ENV"
       - name: Essayer l'app
         run: node ecran-mfd-a4/tests/android/essai.js apk/app-debug.apk apk/app-release.apk captures

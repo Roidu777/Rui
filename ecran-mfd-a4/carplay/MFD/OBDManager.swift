@@ -28,7 +28,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
 
     var onLog: ((String) -> Void)? { didSet { pendingLogs.forEach { onLog?($0) }; pendingLogs = [] } }
     /// Appelé après la recherche avec la liste des adaptateurs trouvés (l'écran du téléphone affiche un choix).
-    var onDevicesFound: (([CBPeripheral]) -> Void)?
+    var onDevicesFound: (([CBPeripheral], Bool) -> Void)?      // false : aucun ne ressemble à un adaptateur OBD
     var onScan: ((Bool, String?) -> Void)?     // recherche en cours / terminée (et pourquoi rien n'a été trouvé)
 
     // MARK: Liaison
@@ -143,7 +143,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             self.onScan?(false, !list.isEmpty ? nil : "Aucun adaptateur OBD trouvé.\n\n• Contact mis, adaptateur bien enfoncé ?\n"
                 + "• Une autre app OBD (Car Scanner…) garde-t-elle l'adaptateur ? Fermez-la.\n• Adaptateur Wi-Fi : RÉGLAGES → CONNEXION WI-FI.")
             if list.count == 1, !likely.isEmpty { self.connect(list[0]) }      // un seul adaptateur OBD en vue : pas de liste
-            else if !list.isEmpty { self.onDevicesFound?(list) }
+            else if !list.isEmpty { self.onDevicesFound?(list, !likely.isEmpty) }
         }
         scanEnd = end
         DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: end)

@@ -45,7 +45,7 @@ object OBD {
     var onConnecting: (() -> Unit)? = null
     var onLog: ((String) -> Unit)? = null
     var onScan: ((Boolean, String?) -> Unit)? = null    // recherche en cours / terminée (et pourquoi rien n'a été trouvé)
-    var onDevices: ((List<BluetoothDevice>) -> Unit)? = null
+    var onDevices: ((List<BluetoothDevice>, Boolean) -> Unit)? = null      // false : aucun ne ressemble à un adaptateur OBD
 
     var isUp = false
         private set
@@ -76,7 +76,7 @@ object OBD {
     private var scanStop = 0L    // fin prévue de la recherche
     private var watching = false // guette le retour de l'adaptateur Bluetooth LE
     private val found = ArrayList<BluetoothDevice>()
-    private val seen = HashSet<String>()     // adresses vraiment vues pendant la recherche
+    private val seen = HashMap<String, String>()     // appareils vraiment vus pendant la recherche : adresse → nom
 
     private val SPP = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
     private val CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -148,19 +148,25 @@ object OBD {
         scanning = false
         try { adapter?.bluetoothLeScanner?.stopScan(scanCb) } catch (_: Exception) {}
         val last = prefs.getString("mac", null)
-        val list = found.filter { looksLikeOBD(it.name) || it.address == last }.ifEmpty { found.toList() }
-        if (list.isEmpty()) {
-            val why = StringBuilder("Aucun adaptateur OBD trouvé.\n\n• Contact mis, adaptateur bien enfoncé ?\n" +
-                "• Une autre app OBD, ici ou sur le téléphone, garde-t-elle l'adaptateur ? Fermez-la.\n")
-            if (locationOff()) why.append("• Allumez la localisation de cet appareil : son Android en a besoin pour la recherche.\n")
-            why.append("• Adaptateur Wi-Fi : RÉGLAGES → CONNEXION WI-FI.\n• Ancien Bluetooth : appairez-le d'abord dans les paramètres Android.")
-            onScan?.invoke(false, why.toString())
-        } else {
-            onScan?.invoke(false, null)
-            val only = list.singleOrNull()       // un seul adaptateur OBD en vue : pas de liste à un seul choix
-            if (only != null && only.address in seen && looksLikeOBD(only.name)) connect(only) else onDevices?.invoke(list)
-        }
+        val likely = found.filter { looksLikeOBD(nameOf(it)) || it.address == last }
+        if (found.isEmpty()) { onScan?.invoke(false, whyNotFound()); return@Runnable }
+        onScan?.invoke(false, null)
+        val only = likely.singleOrNull()       // un seul adaptateur OBD en vue : pas de liste à un seul choix
+        if (only != null && only.address in seen) connect(only) else onDevices?.invoke(likely.ifEmpty { found.toList() }, likely.isNotEmpty())
     }
+
+    fun whyNotFound() = "Aucun adaptateur OBD trouvé.\n\n• Contact mis, adaptateur bien enfoncé ?\n" +
+        "• Une autre app OBD, ici ou sur le téléphone, garde-t-elle l'adaptateur ? Fermez-la.\n" +
+        (if (locationOff()) "• Allumez la localisation de cet appareil : son Android en a besoin pour la recherche.\n" else "") +
+        "• Adaptateur Wi-Fi : RÉGLAGES → CONNEXION WI-FI.\n• Ancien Bluetooth : appairez-le d'abord dans les paramètres Android."
+
+    /** Nom d'un appareil : donné par Android, par son annonce Bluetooth, ou gardé de la dernière connexion. */
+    private fun nameOf(d: BluetoothDevice): String? = d.name ?: seen[d.address]
+        ?: if (d.address == prefs.getString("mac", null)) prefs.getString("name", null) else null
+
+    /** Ligne de la liste où l'on choisit l'adaptateur. */
+    fun label(d: BluetoothDevice) = (nameOf(d) ?: d.address) +
+        if (d.address == prefs.getString("mac", null) && d.address !in seen) " (dernier utilisé)" else ""
 
     /** Android 11 et moins : pas de résultat de recherche Bluetooth quand la localisation est éteinte. */
     private fun locationOff(): Boolean {
@@ -173,13 +179,14 @@ object OBD {
     private val scanCb: ScanCallback = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) {
             val d = r.device
+            val n = d.name ?: r.scanRecord?.deviceName ?: return
             main.post {
-                if (!scanning || d.name == null) return@post
-                seen.add(d.address)
+                if (!scanning) return@post
+                seen[d.address] = n
                 if (found.none { it.address == d.address }) found.add(d)
                 // Un adaptateur OBD est là : inutile d'attendre les 5 secondes, on laisse juste le temps d'en voir un second.
                 val soon = SystemClock.uptimeMillis() + 1200
-                if (looksLikeOBD(d.name) && soon < scanStop) { scanStop = soon; main.removeCallbacks(scanEnd); main.postAtTime(scanEnd, soon) }
+                if (looksLikeOBD(n) && soon < scanStop) { scanStop = soon; main.removeCallbacks(scanEnd); main.postAtTime(scanEnd, soon) }
             }
         }
 
@@ -194,12 +201,15 @@ object OBD {
         // Type DUAL ou CLASSIC déjà appairé : liaison série classique ; sinon Bluetooth LE.
         val classic = if (type != null) type == "classic" else d.type == BluetoothDevice.DEVICE_TYPE_CLASSIC ||
             (d.type == BluetoothDevice.DEVICE_TYPE_DUAL && d.bondState == BluetoothDevice.BOND_BONDED)
-        prefs.edit().putString("type", if (classic) "classic" else "ble").putString("mac", d.address).apply()
-        name = d.name ?: prefs.getString("name", null) ?: d.address
-        if (d.name != null) prefs.edit().putString("name", d.name).apply()
+        val known = nameOf(d)
+        name = known ?: d.address
+        prefs.edit().putString("type", if (classic) "classic" else "ble").putString("mac", d.address).putString("name", known).apply()
         log("Connexion à $name…")
         connecting()
-        if (classic) connectClassic(d) else if (type == null) connectBle(d, false) else watch(d)
+        if (classic) connectClassic(d) else if (type == null) connectBle(d, false) else {
+            if (locationOff()) log("Localisation éteinte : allumez-la dans les paramètres Android si l'adaptateur tarde à revenir.")
+            watch(d)
+        }
     }
 
     fun connectWifi() {
@@ -214,7 +224,7 @@ object OBD {
     /** forget = true : oublie aussi l'adaptateur (plus de reconnexion automatique). */
     fun disconnect(forget: Boolean) {
         userStop = true
-        if (forget) prefs.edit().clear().apply()
+        if (forget) prefs.edit().remove("type").remove("mac").remove("name").apply()   // les autres réglages de l'app restent
         close()
         isConnecting = false
         if (isUp) { isUp = false; onLink?.invoke(false, "Déconnecté.") }

@@ -489,16 +489,20 @@ test('App Android : affichage de secours sans la puce graphique, valeurs toujour
 });
 
 test('App Android : clavier ouvert, le champ à remplir reste visible', async () => {
-  const p = await open({ transport: 'android' }); await page(p, 'p-set');
-  for (const [w, h, k] of [[1024, 600, 300], [866, 412, 183]]) for (const id of ['oilRef', 'th-water-0', 'th-iat-1', 'shiftRpm']) {
-    await p.setViewportSize({ width: w, height: h }); await p.focus('#' + id);
-    await until(p, () => document.querySelector('nav').offsetHeight > 0, `barres visibles sans clavier en ${w}×${h}`, 1500);
-    await p.setViewportSize({ width: w, height: k });            // le clavier d'Android réduit la hauteur de la page
-    await until(p, i => { const r = document.getElementById(i).getBoundingClientRect(), m = document.querySelector('main.active').getBoundingClientRect();
-      return !document.querySelector('nav').offsetHeight && r.top >= m.top && r.bottom <= Math.min(m.bottom, innerHeight); }, `${id} visible au-dessus du clavier en ${w}×${h}`, 1500, id);
+  const bars = (p, on, what) => until(p, on => !!document.querySelector('nav').offsetHeight === on, what, 1500, on);
+  let p;
+  for (const [w, h, kw, kh] of [[1024, 600, 1024, 300], [866, 412, 824, 183]]) {
+    if (p) { assert(!p.errors.length, p.errors.join(' | ')); await p.context().close(); }
+    p = await open({ transport: 'android' }, { width: w, height: h }); await page(p, 'p-set');
+    for (const id of ['oilRef', 'th-water-0', 'th-iat-1', 'shiftRpm']) {
+      await p.setViewportSize({ width: w, height: h }); await p.focus('#' + id); await bars(p, true, `barres visibles sans clavier en ${w}×${h}`);
+      await p.setViewportSize({ width: kw, height: kh });        // le clavier d'Android réduit la page, parfois avec une barre sur le côté
+      await until(p, i => { const r = document.getElementById(i).getBoundingClientRect(), m = document.querySelector('main.active').getBoundingClientRect();
+        return !document.querySelector('nav').offsetHeight && r.top >= m.top && r.bottom <= Math.min(m.bottom, innerHeight); }, `${id} visible au-dessus du clavier en ${w}×${h}`, 1500, id);
+    }
+    await p.evaluate(() => document.activeElement.blur()); await bars(p, true, 'barres de retour, saisie finie');
+    await p.focus('#oilRef'); await bars(p, false, 'barres masquées, champ suivant'); await p.setViewportSize({ width: w, height: h }); await bars(p, true, 'barres de retour, clavier fermé');
   }
-  await p.setViewportSize({ width: 866, height: 412 });
-  await until(p, () => document.querySelector('nav').offsetHeight > 0, 'barres de retour, clavier fermé', 1500);
   return p;
 });
 

@@ -1,6 +1,7 @@
-"""Faux adaptateur OBD Bluetooth LE (« OBD BLE ») pour l'émulateur Android, avec Bumble (pip install bumble).
+"""Faux adaptateur OBD Bluetooth LE (« OBD BLE ») pour l'émulateur Android, avec Bumble.
 
-    python3 adaptateur_ble.py [liaison=android-netsim] [port du simulateur=35000]
+    pip install bumble grpcio protobuf
+    python3 adaptateur_ble.py [liaison=android-netsim] [port du simulateur=35000] [nom=OBD BLE] [adresse=F0:0B:DB:1E:35:27]
 
 Il se comporte comme un vrai : service FFF0, réponses sur FFF1 par paquets de 20 octets, commandes sur FFF2. Les octets
 vont au simulateur ELM327 lancé par essai.js. Ordres lus au clavier : « off » (adaptateur éteint), « on » (rallumé).
@@ -15,7 +16,7 @@ from bumble.gatt import Characteristic, CharacteristicValue, Service
 from bumble.hci import Address
 from bumble.transport import open_transport
 
-NAME = 'OBD BLE'
+DEFAULTS = ['android-netsim', '35000', 'OBD BLE', 'F0:0B:DB:1E:35:27']
 P = Characteristic.Properties
 
 
@@ -24,7 +25,7 @@ def say(text):
 
 
 class Adapter:
-    def __init__(self, device, port):
+    def __init__(self, device, port, name):
         self.device, self.port, self.on = device, port, False
         self.connection = self.writer = None
         self.tx = Characteristic(UUID('FFF1'), P.READ | P.NOTIFY, Characteristic.READABLE, b'')
@@ -32,7 +33,7 @@ class Adapter:
                                  CharacteristicValue(write=self.received))
         device.add_service(Service(UUID('FFF0'), [self.tx, self.rx]))
         device.advertising_data = bytes(AdvertisingData([
-            (AdvertisingData.FLAGS, bytes([6])), (AdvertisingData.COMPLETE_LOCAL_NAME, NAME.encode())]))
+            (AdvertisingData.FLAGS, bytes([6])), (AdvertisingData.COMPLETE_LOCAL_NAME, name.encode())]))
         device.on('connection', self.connected)
 
     async def power(self, on):
@@ -74,10 +75,10 @@ class Adapter:
 
 
 async def main():
-    link, port = (sys.argv[1:] + ['android-netsim', '35000'][len(sys.argv) - 1:])[:2]
+    link, port, name, address = sys.argv[1:] + DEFAULTS[len(sys.argv) - 1:]
     async with await open_transport(link) as hci:
-        device = Device.with_hci(NAME, Address('F0:0B:DB:1E:35:27'), hci.source, hci.sink)
-        adapter = Adapter(device, int(port))
+        device = Device.with_hci(name, Address(address), hci.source, hci.sink)
+        adapter = Adapter(device, int(port), name)
         await device.power_on()
         await adapter.power(True)
         loop = asyncio.get_running_loop()

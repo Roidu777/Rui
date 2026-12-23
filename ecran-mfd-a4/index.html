@@ -379,13 +379,14 @@ if(!(window.CSS && CSS.supports('inset','0'))){
 }
 // Clavier d'Android : il réduit la hauteur de la page. Les barres sont masquées et le champ ramené en vue le temps de la saisie.
 let fullW=innerWidth, fullH=innerHeight;
-addEventListener('resize',()=>{
-  if(innerWidth!==fullW){ fullW=innerWidth; fullH=0; }
+function typing(){
+  if(Math.abs(innerWidth-fullW)>fullW/4){ fullW=innerWidth; fullH=0; }      // écran tourné (une barre d'Android en plus sur le côté ne compte pas)
   fullH=Math.max(fullH,innerHeight);
-  const a=document.activeElement, typing=!!a && a.tagName==='INPUT' && innerHeight<fullH*.75;
-  document.body.classList.toggle('typing',typing);
-  if(typing) requestAnimationFrame(()=>a.scrollIntoView({block:'center'}));
-});
+  const a=document.activeElement, on=!!a && a.tagName==='INPUT' && innerHeight<fullH*.75;
+  document.body.classList.toggle('typing',on);
+  if(on) requestAnimationFrame(()=>a.scrollIntoView({block:'center'}));
+}
+for(const e of ['resize','focusin','focusout']) addEventListener(e,typing);
 const VERSION='2.1 · 23 décembre 2026';
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));

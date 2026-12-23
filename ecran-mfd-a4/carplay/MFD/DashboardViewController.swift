@@ -51,7 +51,7 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
             OBDManager.shared.onScan = { [weak self] on, why in
                 self?.js("MFD.scan(\(on)\(why.map { "," + Self.json($0) } ?? ""))")
             }
-            OBDManager.shared.onDevicesFound = { [weak self] list in self?.chooseDevice(list) }
+            OBDManager.shared.onDevicesFound = { [weak self] list, sure in self?.chooseDevice(list, sure) }
         }
 
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.push() }
@@ -96,9 +96,12 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
         if st != lastState { lastState = st; js(st) }
     }
 
-    private func chooseDevice(_ list: [CBPeripheral]) {
+    private func chooseDevice(_ list: [CBPeripheral], _ sure: Bool) {
         guard !list.isEmpty else { return }
-        let a = UIAlertController(title: "Adaptateur OBD", message: "Choisissez votre ELM327 Bluetooth", preferredStyle: .actionSheet)
+        let a = UIAlertController(title: sure ? "Adaptateur OBD" : "Aucun adaptateur OBD reconnu",
+                                  message: sure ? "Choisissez votre ELM327 Bluetooth"
+                                    : "Est-il dans cette liste, sous un autre nom ? Sinon : contact mis, adaptateur bien enfoncé, autre app OBD fermée, puis réessayez.",
+                                  preferredStyle: .actionSheet)
         for p in list {
             a.addAction(UIAlertAction(title: p.name ?? "Sans nom", style: .default) { _ in OBDManager.shared.connect(p) })
         }

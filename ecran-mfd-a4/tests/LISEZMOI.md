@@ -43,10 +43,15 @@ Les tests tournent aussi tout seuls sur GitHub à chaque modification de la page
 - App Android (la page dialogue avec l'adaptateur à travers l'app, recherche visible, message si rien n'est trouvé) et app
   iPhone (valeurs et état envoyés par l'app).
 
-`android/essai.js` installe l'app dans un **vrai Android** (émulateurs Android 7, 10 et 14 lancés par
+`android/essai.js` installe l'app dans un **vrai Android** (émulateurs Android 7, 9, 10, 11 et 14 lancés par
 `.github/workflows/android-mfd.yml`) et la relie à ce même simulateur, comme à un adaptateur Wi-Fi : premier lancement,
-connexion, test complet, partage, retour arrière, coupure et reprise, page arrêtée par Android, ouverture au démarrage,
-mise à jour vers la version livrée. Le Bluetooth, lui, ne peut pas être essayé dans un émulateur.
+autorisation refusée, connexion, test complet, partage, clavier, retour arrière, coupure et reprise, page arrêtée par
+Android, affichage de secours après un plantage, vrai redémarrage du boîtier, mise à jour vers la version livrée.
+
+Sur Android 14, l'app est aussi essayée en **Bluetooth LE** : `android/adaptateur_ble.py` imite un adaptateur « OBD BLE »
+grâce à [Bumble](https://google.github.io/bumble/platforms/android.html), relié à la puce Bluetooth virtuelle de
+l'émulateur. Recherche, connexion, test complet, adaptateur éteint puis rallumé, Bluetooth coupé puis remis, app fermée
+puis rouverte, boîtier redémarré.
 
 `ios/main.swift` fait la même chose pour le code de l'app iPhone (`carplay/MFD/OBDManager.swift`) : 55 vérifications,
 lancées sur un Mac par `.github/workflows/ios-mfd.yml` avant la compilation de l'app.

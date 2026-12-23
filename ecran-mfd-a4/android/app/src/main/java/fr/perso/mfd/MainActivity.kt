@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.View
@@ -106,7 +107,7 @@ class MainActivity : Activity() {
         OBD.onConnecting = { js("MFD.connecting()") }
         OBD.onLog = { m -> js("MFD.log(${JSONObject.quote(m)})") }
         OBD.onScan = { on, why -> js("MFD.scan($on${if (why == null) "" else "," + JSONObject.quote(why)})") }
-        OBD.onDevices = { list -> chooseDevice(list) }
+        OBD.onDevices = { list, sure -> chooseDevice(list, sure) }
 
         registerReceiver(bluetoothState, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
         // Au lancement : demande les autorisations Bluetooth (inutiles en Wi-Fi) puis se reconnecte au dernier adaptateur.
@@ -222,16 +223,13 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun chooseDevice(list: List<BluetoothDevice>) {
-        if (list.isEmpty() || isFinishing) return
-        val names = list.map {
-            @Suppress("MissingPermission")
-            (it.name ?: it.address)
-        }.toTypedArray()
+    /** sure = false : rien ne ressemble à un adaptateur OBD, on montre donc tous les appareils en vue, en le disant. */
+    private fun chooseDevice(list: List<BluetoothDevice>, sure: Boolean) {
+        if (isFinishing) return
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Adaptateur OBD")
-            .setItems(names) { _, i -> OBD.connect(list[i]) }
-            .setNegativeButton("Annuler", null)
+            .setTitle(if (sure) "Adaptateur OBD" else "Aucun adaptateur OBD reconnu. Est-il dans cette liste, sous un autre nom ?")
+            .setItems(list.map { OBD.label(it) }.toTypedArray()) { _, i -> OBD.connect(list[i]) }
+            .setNegativeButton(if (sure) "Annuler" else "Non") { _, _ -> if (!sure) notFound(OBD.whyNotFound()) }
             .show()
     }
 
@@ -279,22 +277,21 @@ class MainActivity : Activity() {
      */
     private fun rescueDisplay() {
         val version = web.settings.userAgentString.substringAfter("Chrome/", "?").substringBefore(' ')
-        val boot = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, 0)
-        val last = prefs.getString("drawing", null) ?: ""     // resté là : le lancement précédent n'a pas tenu 15 s
-        if (last.startsWith("$version/") && crashed(version, last == "$version/$boot"))
-            prefs.edit().putString("rescue", version).commit()
+        val last = (prefs.getString("drawing", null) ?: "").split('/')     // resté là : le lancement précédent n'a pas tenu 15 s
+        if (last.size == 2 && last[0] == version && crashed(last[1].toInt())) prefs.edit().putString("rescue", version).commit()
         rescued = prefs.getString("rescue", null) == version
         if (rescued) web.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        else { prefs.edit().putString("drawing", "$version/$boot").commit(); main.postDelayed(drawn, 15000) }
+        else { prefs.edit().putString("drawing", "$version/${Process.myPid()}").commit(); main.postDelayed(drawn, 15000) }
     }
 
-    /** L'app a-t-elle planté, ou a-t-elle été coupée autrement (boîtier éteint avec le contact, arrêt demandé) ? */
-    private fun crashed(version: String, sameBoot: Boolean): Boolean {
-        if (Build.VERSION.SDK_INT < 30) return sameBoot && (version.substringBefore('.').toIntOrNull() ?: 99) < 80
-        val end = (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
-            .getHistoricalProcessExitReasons(null, 0, 0).firstOrNull { it.processName == packageName } ?: return false
-        return end.reason == ApplicationExitInfo.REASON_CRASH_NATIVE || (end.reason == ApplicationExitInfo.REASON_SIGNALED && end.status != 9)
-    }
+    /** Ce lancement a-t-il planté, ou a-t-il été coupé autrement (boîtier éteint avec le contact, arrêt demandé) ? */
+    private fun crashed(pid: Int): Boolean = try {
+        if (Build.VERSION.SDK_INT >= 30) (getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager)
+            .getHistoricalProcessExitReasons(null, pid, 1).any {
+                it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE || (it.reason == ApplicationExitInfo.REASON_SIGNALED && it.status != 9) }
+        else Runtime.getRuntime().exec(arrayOf("logcat", "-d", "-s", "libc:F"))      // journal d'Android, limité à celui de l'app
+            .inputStream.bufferedReader().useLines { l -> l.any { " $pid " in it && "Fatal signal" in it } }
+    } catch (_: Exception) { false }
 
     // ---------------------------------------------------------------- Plein écran
 
