@@ -62,7 +62,7 @@ sleep 8; ranger; mac 0; vue 0; heure "écran CarPlay ouvert"
 case $E in
 nav)
   xcrun simctl launch "$U" fr.perso.nav; sleep 12; tel 1; doigt "AFFICHER SUR"; sleep 4; tel 2
-  icone "Now Playing"; vue 2; mac 2; sleep 2; vue 3; heure écoute
+  icone "Now Playing"; vue 2; mac 2; sleep 2; vue 3; images 30s journal-nav; heure écoute
   ./clic carplay 665 $Y; sleep 3; vue 4; ./clic carplay 449 $Y; sleep 3; vue 5; tel 5; ./clic carplay 449 $Y; sleep 3; vue 6; heure boutons
   menu Device Home; sleep 6; vue 7; heure "navigateur quitté"
   xcrun simctl launch "$U" fr.perso.nav; sleep 6; vue 8; tel 8; heure "navigateur revenu"
