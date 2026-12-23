@@ -34,10 +34,12 @@ fi
 borne 400 xcrun simctl bootstatus "$U" -b | tail -1; heure allumé
 case $E in page) ;; nav) xcrun simctl install "$U" Nav.app ;; *) xcrun simctl install "$U" carplay/build/Debug-iphonesimulator/MFD.app ;; esac
 open -a Simulator --args -CurrentDeviceUDID "$U"; sleep 12
-borne 40 osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
+borne 40 osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to tell process "Simulator" to get name of every menu item of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
+borne 40 osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to tell process "Simulator" to click (first menu item of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1 whose name starts with "CarPlay")'
 sleep 5
 if [ $E = large ]; then
-  mac 1; borne 40 osascript <<'A'
+  mac 1; borne 60 osascript -l JavaScript -e 'const p=Application("System Events").processes.byName("Simulator"); p.windows().map(w=>w.name()+" : "+w.entireContents().map(e=>{ try{ return e.role()+" "+(e.name()||e.value()||e.description()); }catch(x){ return "?"; } }).join(" | ")).join("\n")'
+  borne 40 osascript <<'A'
 tell application "Simulator" to activate
 tell application "System Events" to tell process "Simulator"
   set w to first window whose name does not start with "MFD"

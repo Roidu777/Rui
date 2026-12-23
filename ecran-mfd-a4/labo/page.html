@@ -1474,7 +1474,7 @@ setInterval(checkAlerts,500);
 // ================================================================ Écran de la voiture (CarPlay)
 // CarPlay n'affiche pas les pages web, mais son écran « À l'écoute » montre le titre et la pochette du son joué par l'iPhone,
 // même quand il vient d'une page. MFD joue donc un son muet et publie ses valeurs à la place du titre et de la pochette :
-// ni app à installer, ni autorisation d'Apple. En contrepartie, l'iPhone ne joue plus de musique pendant ce temps.
+// ni app à installer, ni autorisation d'Apple. En contrepartie, plus de musique ni de radio pendant ce temps.
 const CAR_KEY='mfd.voiture', CAR_VIEWS=['BOOST','TEMPÉRATURES','TOUT'], MONO='Menlo,Consolas,"DejaVu Sans Mono",monospace';
 const car={on:false, view:store.get('mfd.voitureVue',0)%3, snd:null, last:''};
 const pic=$('carPic'), px=pic.getContext('2d'), PX=pic.width/300, arc=segs.map(g=>new Path2D(g.getAttribute('d')));
@@ -1568,9 +1568,9 @@ function carStop(){
 function carUi(){
   $('bCar').textContent=car.on?'ARRÊTER L\'ÉCRAN DE LA VOITURE':'AFFICHER SUR L\'ÉCRAN DE LA VOITURE'; $('bCar').classList.toggle('sel',car.on);
   pic.hidden=$('bCarView').hidden=!car.on; $('bCarView').textContent='VUE : '+CAR_VIEWS[car.view];
-  $('carMsg').textContent=!car.on?'1. Reliez l\'iPhone à la voiture en CarPlay. 2. Touchez ce bouton. 3. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute ». La musique de l\'iPhone s\'arrête pendant ce temps.'
+  $('carMsg').textContent=!car.on?'1. Reliez l\'iPhone à la voiture en CarPlay. 2. Touchez ce bouton. 3. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute ». La musique et la radio s\'arrêtent pendant ce temps.'
     : car.snd.paused?'En pause : appuyez sur lecture sur l\'écran de la voiture, ou touchez deux fois le bouton ci-dessus.'
-    : '✓ Image envoyée. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute ». Suivant et précédent (écran ou volant) changent de vue. '+(IOS_APP?'Vous pouvez verrouiller l\'iPhone.':'Gardez cette page ouverte.');
+    : '✓ Valeurs envoyées. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute » ; s\'il reste vide, quittez-le puis rouvrez-le. Suivant et précédent (écran ou volant) changent de vue. '+(IOS_APP?'Vous pouvez verrouiller l\'iPhone.':'Gardez cette page ouverte.');
 }
 $('bCar').onclick=()=>{ car.on?carStop():carStart(); };
 $('bCarView').onclick=()=>carView(1);
