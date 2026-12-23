@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><body style="font:28px Menlo;padding:80px 20px"><p>touchez l'écran</p><script>
+// Essai : quelle forme d'image arrive jusqu'à « À l'écoute » de CarPlay quand elle vient d'une page web ?
+function silence(){ const n=8000*60,b=new ArrayBuffer(44+n),v=new DataView(b),t=(o,s)=>{for(let i=0;i<4;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  t(0,'RIFF');v.setUint32(4,36+n,true);t(8,'WAVE');t(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);t(36,'data');v.setUint32(40,n,true);new Uint8Array(b,44).fill(128);return new Blob([b],{type:'audio/wav'}); }
+const a=new Audio(URL.createObjectURL(silence())); a.loop=true;
+const suite=[['data png','chaque s'],['data png','fixe'],['blob png','chaque s'],['data jpeg','chaque s'],['http png','fixe'],['data png 256','chaque s']];
+let k=-1,n=0,depuis=0;
+const c=document.createElement('canvas'),x=c.getContext('2d');
+async function pose(){
+  if(performance.now()-depuis>14000){ k=(k+1)%suite.length; n=0; depuis=performance.now(); }
+  const [v,quand]=suite[k]; n++; if(quand==='fixe'&&n>1) return;
+  c.width=c.height=/256/.test(v)?256:600; x.fillStyle=['#00ff40','#ffb000','#ff2020','#2080ff','#ffffff','#ff40ff'][k]; x.fillRect(0,0,c.width,c.width); x.fillStyle='#000'; x.font='bold '+c.width/2+'px Menlo'; x.fillText(n,c.width/8,c.width*.7);
+  const jpeg=/jpeg/.test(v), src=/http/.test(v)?'/carre.png':/blob/.test(v)?URL.createObjectURL(await new Promise(r=>c.toBlob(r,'image/png'))):c.toDataURL(jpeg?'image/jpeg':'image/png',.85);
+  navigator.mediaSession.metadata=new MediaMetadata({title:v+' '+n,artist:quand,album:'image '+src.length+' car.',artwork:[{src,sizes:c.width+'x'+c.width,type:jpeg?'image/jpeg':'image/png'}]});
+  document.querySelector('p').textContent=v+' '+n+' '+quand+' '+src.length;
+}
+addEventListener('click',()=>{ a.play(); if(k<0){ pose(); setInterval(pose,1000); } });
+</script>
