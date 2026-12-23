@@ -76,6 +76,10 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
         case "connect": OBDManager.shared.startScan()
         case "connectWifi": OBDManager.shared.connectWiFi()
         case "disconnect": OBDManager.shared.disconnect(forget: true)
+        case let t? where t.hasPrefix("seuils:"):              // seuils d'alerte réglés dans la page, pour la carte en direct
+            if #available(iOS 18.0, *), let s = try? JSONSerialization.jsonObject(with: Data(t.dropFirst(7).utf8)) as? [String: [Double]] {
+                CarteEnDirect.shared.seuils = s
+            }
         default: break
         }
     }

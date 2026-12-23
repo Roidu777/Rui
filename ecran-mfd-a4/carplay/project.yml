@@ -4,20 +4,37 @@ options:
   bundleIdPrefix: fr.perso
   deploymentTarget:
     iOS: "16.0"
+settings:
+  base:
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1"
+    SWIFT_VERSION: "5.0"
+    GENERATE_INFOPLIST_FILE: NO
 targets:
   MFD:
     type: application
     platform: iOS
     sources:
       - path: MFD
+      - path: Commun
       - path: ../index.html        # la même page que la version navigateur
         buildPhase: resources
+    dependencies:
+      - target: Carte
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.perso.mfd   # à remplacer par un identifiant à vous
         INFOPLIST_FILE: Support/Info.plist
         CODE_SIGN_ENTITLEMENTS: Support/MFD.entitlements
-        CODE_SIGN_STYLE: Automatic
-        TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_VERSION: "5.0"
-        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  Carte:                           # carte en direct : écran verrouillé et tableau de bord CarPlay
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Carte
+      - path: Commun
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.perso.mfd.carte   # le même, suivi de « .carte »
+        INFOPLIST_FILE: Support/Carte-Info.plist

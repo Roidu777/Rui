@@ -4,7 +4,10 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        true
+        // Au plus tôt : l'app peut être lancée sans écran (raccourci « Afficher MFD sur CarPlay »).
+        _ = OBDManager.shared
+        if #available(iOS 18.0, *) { CarteEnDirect.shared.surveiller() }
+        return true
     }
 }
 
