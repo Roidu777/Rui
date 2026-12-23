@@ -11,12 +11,8 @@ xcrun simctl install "$U" carplay/build/Debug-iphonesimulator/MFD.app
 open -a Simulator --args -CurrentDeviceUDID "$U"; sleep 12
 osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
 sleep 10; ./clic liste; heure CarPlay ouvert
-# Page de la voiture (« À l'écoute ») avec les valeurs du faux adaptateur
-lance "showPage('p-set'); document.getElementById('carCard').hidden=false; carStart(); webkit.messageHandlers.mfd.postMessage('connectWifi'); setInterval(()=>{ if(document.getElementById('carCard')) document.getElementById('carCard').scrollIntoView(); },1000)"
-sleep 9; vue 1-accueil; tel 1
-./clic carplay 365 100; sleep 3; vue 2-ecoute; mac 2; heure écoute
-film 3-ecoute 12
-ax CarPlay > "$OUT/2-elements.txt"
-./clic carplay 53 426; sleep 2; vue 4-touche-accueil
-./clic carplay 53 426; sleep 2; vue 5-touche-accueil-2; mac 5
-./clic carplay 202 282; sleep 5; vue 6-apres-mfd; tel 6; mac 6; heure fini
+# « À l'écoute » publié par l'app, avec les valeurs du faux adaptateur
+lance "webkit.messageHandlers.mfd.postMessage('connectWifi'); showPage('p-set'); carStart(); setInterval(()=>document.getElementById('carCard').scrollIntoView(),1000)"; sleep 10
+vue 1; tel 1; ./clic carplay 365 100; sleep 5; vue 2; mac 2; film 3-ecoute 10; vue 3; heure écoute
+# Suivant (bouton de droite) : la vue change
+./clic carplay 665 240; sleep 3; vue 4; tel 4; heure fini

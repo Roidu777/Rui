@@ -1,15 +1,10 @@
 #!/bin/bash
-# Étape 2 : carte en direct (écran verrouillé et tableau de bord CarPlay), app en arrière-plan.
+# Étape 2 : « À l'écoute » alimenté par une page web dans Safari (comme dans Bluefy) : son muet joué par la page, un seul toucher.
 . labo/commun.sh
-menu(){ osascript -e "tell application \"Simulator\" to activate" -e "tell application \"System Events\" to tell process \"Simulator\" to click menu item \"$1\" of menu 1 of menu bar item \"Device\" of menu bar 1"; }
-cp labo/page.html index.html
-heure compile; bash labo/construire.sh; ls carplay/build/Debug-iphonesimulator/MFD.app carplay/build/Debug-iphonesimulator/MFD.app/PlugIns
-xcrun simctl terminate "$U" fr.perso.mfd; xcrun simctl install "$U" carplay/build/Debug-iphonesimulator/MFD.app
-lance "webkit.messageHandlers.mfd.postMessage('connectWifi')"; sleep 9; heure lancée; tel 1; vue 1
-./clic carplay 53 426; sleep 2; vue 2
-./clic carplay 53 426; sleep 2; vue 3; mac 3
-menu Home; sleep 3; tel 4; vue 4
-film 5-carte 20; tel 5
-menu Lock; sleep 2; tel 6; vue 6; mac 6
-xcrun simctl spawn "$U" log show --last 90s --style compact --predicate 'process == "MFD" OR eventMessage CONTAINS "fr.perso.mfd"' 2>/dev/null | grep -iE "activit|carte|widget|error" | tail -60 | cut -c1-300 > "$OUT/journal.txt"
+xcrun simctl terminate "$U" fr.perso.mfd
+mkdir -p /tmp/web; { echo "<script>localStorage.setItem('mfd.voiture','true')</script>"; cat labo/page.html; } > /tmp/web/index.html
+( cd /tmp/web && nohup python3 -m http.server 8123 >/dev/null 2>&1 & )
+sleep 1; xcrun simctl openurl "$U" http://localhost:8123/index.html; sleep 10; tel 1
+./clic tel 366 593; sleep 2; ./clic tel 200 250; sleep 4; tel 2; vue 2
+./clic carplay 365 100; sleep 4; vue 3; tel 3; mac 3; film 4-safari 10; vue 4
 heure fini

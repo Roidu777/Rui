@@ -58,12 +58,12 @@ struct Carte: Widget {
         } dynamicIsland: { c in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) { Vue(e: c.state, muette: c.isStale) }
-            } compactLeading: {
-                Text(deg(c.state.huile)).foregroundStyle(couleur(c.state.niveauHuile)).monospacedDigit()
+            } compactLeading: {                       // sans nouvelles de l'app : « -- », jamais d'anciennes valeurs
+                Text(deg(c.isStale ? nil : c.state.huile)).foregroundStyle(couleur(c.state.niveauHuile)).monospacedDigit()
             } compactTrailing: {
-                Text(bar(c.state.boost)).foregroundStyle(vert).monospacedDigit()
+                Text(bar(c.isStale ? nil : c.state.boost)).foregroundStyle(vert).monospacedDigit()
             } minimal: {
-                Text(deg(c.state.huile)).foregroundStyle(couleur(c.state.niveauHuile)).monospacedDigit()
+                Text(deg(c.isStale ? nil : c.state.huile)).foregroundStyle(couleur(c.state.niveauHuile)).monospacedDigit()
             }
         }
         .supplementalActivityFamilies([.small])
