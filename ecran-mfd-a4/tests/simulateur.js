@@ -284,7 +284,11 @@
   }
   if (cfg.transport === 'flux') { sim.input = onWrite; sim.send = async text => sim.out(text); }
   if (cfg.transport === 'ios') {
-    window.webkit = { messageHandlers: { mfd: { postMessage(m) { sim.msgs.push(m); } } } };
+    window.webkit = { messageHandlers: { mfd: { postMessage(m) {
+      sim.msgs.push(m);
+      if (m.startsWith('ecoute:vue:')) sim.vue = +m.slice(11);
+      if (m === 'ecoute:jouer') setTimeout(() => window.MFD.carPlaying(true, sim.vue), 20);        // l'app joue le son muet de « À l'écoute »
+    } } } };
   }
   if (window.speechSynthesis) window.speechSynthesis.speak = u => { if (u.volume > 0) sim.said.push(u.text); };   // annonces vocales
 })();

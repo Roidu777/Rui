@@ -6,8 +6,9 @@ températures, papillon, huile, graphe, chrono et accélérations, diagnostic. D
 | Où l'afficher | Comment | Dossier |
 |---|---|---|
 | **Téléphone** (tout de suite) | Page web dans l'app **Bluefy** (iPhone) ou **Chrome** (Android) | lien ci-dessous |
-| **Écran de l'Audi** (solution réaliste) | Boîtier Android CarPlay (« AI Box ») + app Android MFD | [`android/`](android/LISEZMOI.md) |
-| **Écran de l'Audi** (via iPhone) | App iPhone MFD + autorisation CarPlay d'Apple | [`carplay/`](carplay/LISEZMOI.md), [`DEMANDE-APPLE.md`](carplay/DEMANDE-APPLE.md) |
+| **Écran de l'Audi, sans rien acheter ni installer** | La même page, dans « À l'écoute » de CarPlay : image et valeurs, une fois par seconde | [`carplay/`](carplay/LISEZMOI.md) |
+| **Écran de l'Audi, avec l'app iPhone** | Pareil iPhone verrouillé, et une carte sur le tableau de bord CarPlay | [`carplay/`](carplay/LISEZMOI.md) |
+| **Écran de l'Audi, en plein écran** | Boîtier Android CarPlay (« AI Box ») + app Android MFD | [`android/`](android/LISEZMOI.md) |
 
 ## Sur le téléphone
 
@@ -23,6 +24,14 @@ Lien (toujours la dernière version) :
    récentes de Bluefy) ; sinon, touchez **RECONNECTER « … »**.
 5. **La première fois** : **DIAG → LANCER LE TEST COMPLET** (voiture à l'arrêt, contact mis, environ 1 minute), puis
    **COPIER LE RAPPORT** et collez-le dans la conversation : il sert à régler l'écran sur votre voiture.
+
+## Sur l'écran de l'Audi, avec CarPlay
+
+1. Reliez l'iPhone à l'Audi en CarPlay, ouvrez la page dans Bluefy et connectez l'adaptateur.
+2. **RÉGLAGES → AFFICHER SUR L'ÉCRAN DE LA VOITURE**, puis sur l'Audi, dans CarPlay, ouvrez **« À l'écoute »**.
+
+L'image du MFD et les valeurs y sont mises à jour une fois par seconde ; suivant et précédent changent de vue. La musique de
+l'iPhone s'arrête pendant ce temps, et la page doit rester ouverte. Détails et app iPhone : [`carplay/`](carplay/LISEZMOI.md).
 
 ## L'indicateur en haut de l'écran
 

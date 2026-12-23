@@ -25,7 +25,7 @@ met ses valeurs à la place du titre et de la pochette.
 - La musique de l'iPhone s'arrête pendant ce temps : un seul son peut occuper « À l'écoute ».
 - Gardez la page ouverte. Si vous quittez Bluefy, l'écran de la voiture affiche **EN PAUSE** au lieu d'anciennes valeurs.
 - Une alerte de température s'affiche en rouge, dans l'image et dans le titre.
-- La fois suivante, l'affichage reprend au premier toucher sur la page.
+- La fois suivante, l'affichage reprend dès que vous connectez l'adaptateur.
 
 ## 2. App iPhone, sans autorisation d'Apple
 
@@ -34,7 +34,8 @@ Elle lit l'adaptateur elle-même et continue iPhone verrouillé ou dans une autr
 - **« À l'écoute »**, avec le même bouton dans RÉGLAGES ;
 - une **carte en direct** (huile, eau, boost) sur l'écran verrouillé et, à partir d'iOS 26, sur le **tableau de bord CarPlay**.
   Elle apparaît toute seule quand les données arrivent et que l'app est ouverte. La musique continue. iOS ne la redessine que
-  toutes les quelques secondes : parfait pour les températures, pas pour suivre le boost.
+  toutes les quelques secondes : parfait pour les températures, pas pour suivre le boost. La première fois, l'iPhone demande
+  sur l'écran verrouillé s'il doit l'accepter : **Autoriser**.
 
 ### L'installer depuis un PC ou un Mac
 

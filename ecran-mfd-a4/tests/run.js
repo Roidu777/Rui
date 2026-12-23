@@ -414,6 +414,49 @@ test('Glisser le doigt change de page ; pas en faisant défiler', async () => {
   return p;
 });
 
+// Écran « À l'écoute » de CarPlay : la page y publie un titre et une image à la place de ceux d'une chanson.
+const IPHONE = { hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Bluefy/3.9' };
+test('Écran de la voiture (CarPlay) : titre, image, vues par les boutons du volant, alerte, arrêt, reprise', async () => {
+  const p = await open({}, { width: 393, height: 760 }, IPHONE);
+  // Ce que l'iPhone recevrait, et les boutons de l'écran de la voiture ou du volant.
+  const now = () => p.evaluate(() => { const m = navigator.mediaSession.metadata; return m && { t: m.title, a: m.artist, b: m.album, img: m.artwork.map(x => x.src) }; });
+  const spy = () => p.evaluate(() => { window.__car = {}; const o = navigator.mediaSession.setActionHandler.bind(navigator.mediaSession); navigator.mediaSession.setActionHandler = (k, f) => { __car[k] = f; o(k, f); }; });
+  const shows = (re, what) => until(p, r => { const m = navigator.mediaSession.metadata; return m && new RegExp(r).test(m.title + ' | ' + m.artist); }, what, 6000, re);
+  await spy(); await page(p, 'p-set');
+  assert(await now() === null, 'rien ne doit être envoyé avant le bouton');
+  await p.click('#bCar'); await shows('^DÉMO · BOOST .* bar \\| CHARGE \\d+ % · EAU \\d+ °C$', 'mode démo annoncé');
+  const snd = await p.evaluate(() => ({ on: !car.snd.paused, loop: car.snd.loop, muted: car.snd.muted, s: car.snd.duration }));
+  assert(snd.on && snd.loop && !snd.muted && snd.s >= 60, 'son muet en boucle : ' + JSON.stringify(snd));   // un son coupé ou trop court n'apparaît pas dans « À l'écoute »
+  await p.click('#bObd'); await shows('^BOOST -?\\d\\.\\d\\d bar \\| HUILE 92 °C · EAU 90 °C$', 'valeurs en direct');
+  const a = await now(); await p.waitForTimeout(1300); const b = await now();
+  assert(/^data:image\/png;base64,.{9000,}/.test(a.img[0]) && a.img[0] !== b.img[0], 'image absente ou figée');
+  assert(/PIC \d\.\d\d bar · 14\.1 V/.test(b.b), '3e ligne : ' + b.b);
+  await p.evaluate(() => __car.nexttrack()); await shows('^HUILE 92 °C \\| EAU 90 °C · ADM\\. 35 °C$', 'bouton suivant : températures');
+  await p.evaluate(() => { __car.previoustrack(); __car.previoustrack(); });
+  assert(await p.textContent('#bCarView') === 'VUE : TOUT', 'bouton précédent : ' + await p.textContent('#bCarView'));
+  await sim(p, { water: 119 }); await shows('^⚠ EAU 119 °C \\| BOOST', 'alerte en titre'); await sim(p, { water: 90 });
+  await p.evaluate(() => __car.pause()); await until(p, () => car.snd.paused && /En pause/.test(document.getElementById('carMsg').textContent), 'pause depuis la voiture');
+  const c = await now(); await shows('^BOOST', 'fin de l\'alerte, toujours publié en pause'); assert((await now()).img[0] !== c.img[0], 'image figée en pause');
+  await p.evaluate(() => __car.play()); await until(p, () => !car.snd.paused, 'lecture depuis la voiture');
+  // Navigateur quitté : iOS peut arrêter la page, aucune valeur ne doit rester figée dans la voiture. Le retour remet tout en route.
+  const seen = v => p.evaluate(v => { Object.defineProperty(document, 'visibilityState', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); return navigator.mediaSession.metadata.title; }, v);
+  assert(await seen('hidden') === 'EN PAUSE', 'dernières valeurs laissées sur l\'écran de la voiture');
+  await p.evaluate(() => car.snd.pause()); assert(/^BOOST/.test(await seen('visible')), 'pas de retour des valeurs');
+  await until(p, () => !document.getElementById('dlg').hidden && /en pause/.test(document.getElementById('dlgMsg').textContent), 'reprise proposée au retour'); await p.click('#dlgOk'); await until(p, () => !car.snd.paused, 'son repris au retour');
+  await p.evaluate(() => { S.boost = -0.62; }); await sim(p, { ignition: false }); await shows('^CONTACT \\? \\| MFD A4$', 'contact coupé annoncé');
+  // Rouverte plus tard : reprise en connectant l'adaptateur, sans repasser par les réglages, mais pas en démo ; puis arrêt pour de bon.
+  await p.reload(); await spy(); await p.waitForTimeout(300);
+  assert(await now() === null, 'son démarré sans toucher (refusé par l\'iPhone)');
+  await page(p, 'p-graph'); await page(p, 'p-mon'); await p.waitForTimeout(300);
+  assert(await now() === null, 'musique coupée en mode démo');
+  await p.click('#cta'); await shows('^BOOST', 'reprise à la connexion');
+  await page(p, 'p-set'); await p.click('#bCar'); assert(await now() === null && await p.evaluate(() => car.snd.paused), 'encore affiché après l\'arrêt');
+  await p.reload(); await page(p, 'p-mon'); await p.waitForTimeout(1200); assert(await now() === null, 'reparti alors qu\'il était arrêté');
+  // Rien de tout cela sur un ordinateur ou dans l'app Android.
+  const q = await open(); await page(q, 'p-set'); assert(!(await q.isVisible('#carCard')), 'visible sur un ordinateur'); await q.context().close();
+  return p;
+});
+
 test('Thème de couleur mémorisé, témoin de passage de rapport, records effacés après confirmation', async () => {
   const p = await open();
   await page(p, 'p-set');
@@ -547,7 +590,19 @@ test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaiso
   await p.evaluate(() => window.MFD.state('idle', null));
   await waitStatus(p, /DÉMO/, 2000);
   await page(p, 'p-diag'); await p.click('#bDtcRead');
-  assert((await dialog(p)).includes('page web'), 'message diagnostic iPhone');
+  assert((await dialog(p)).includes('page web'), 'message diagnostic iPhone'); await p.click('#dlgOk');
+  // Seuils d'alerte transmis à l'app (carte en direct), écran de la voiture repris tout seul au lancement suivant.
+  const seuils = () => p.evaluate(() => __sim.msgs.filter(m => /^seuils:/.test(m)).pop());
+  assert(await seuils() === 'seuils:{"water":[110,118],"oil":[125,135],"iat":[60,70]}', 'seuils au démarrage : ' + await seuils());
+  await page(p, 'p-set'); await p.fill('#th-oil-0', '120'); await p.keyboard.press('Tab');
+  assert(/"oil":\[120,135\]/.test(await seuils()), 'seuil modifié : ' + await seuils());
+  await p.click('#bCar'); await until(p, () => car.on && /verrouiller/.test(document.getElementById('carMsg').textContent), 'écran de la voiture dans l\'app');
+  await p.click('#bCarView'); assert(await p.evaluate(() => __sim.vue) === 1, 'vue choisie sur l\'iPhone non transmise à l\'app');
+  await p.evaluate(() => MFD.carPlaying(false, 2));                       // boutons de la voiture : l'app change de vue et met en pause
+  assert(await p.textContent('#bCarView') === 'VUE : TOUT' && /En pause/.test(await p.textContent('#carMsg')), 'vue ou pause choisie dans la voiture : ' + await p.textContent('#carMsg'));
+  await p.reload(); await until(p, () => car.on && !car.snd.paused, 'reprise au lancement de l\'app', 4000);
+  await p.reload(); await p.evaluate(() => MFD.carplay()); await p.waitForTimeout(2000);
+  assert(await p.evaluate(() => !car.on), 'deuxième son lancé par l\'écran CarPlay de l\'app');
   return p;
 });
 
@@ -609,8 +664,8 @@ async function layout(p, etat) {
 const clean = bad => assert(!bad.length, bad.length + ' défaut(s) :\n     ' + bad.slice(0, 30).join('\n     '));
 
 test('Affichage : rien de coupé ni hors écran, sur les 5 pages, couché et debout', async () => {
-  const p = await open({}, { width: 750, height: 320 }), bad = await layout(p, 'démo');
-  await p.setViewportSize({ width: 900, height: 420 }); await connect(p); await p.waitForTimeout(1200);
+  const p = await open({}, { width: 750, height: 320 }, IPHONE), bad = await layout(p, 'démo');
+  await p.setViewportSize({ width: 900, height: 420 }); await connect(p); await p.evaluate(() => carStart()); await p.waitForTimeout(1200);
   await p.evaluate(() => { S.boost = MAX.boost = -1; });
   clean(bad.concat(await layout(p, 'direct')));
   return p;

@@ -1,6 +1,7 @@
 # Demande d'autorisation CarPlay à Apple
 
-Nécessaire pour que l'app iPhone MFD s'affiche sur l'écran de l'Audi via CarPlay.
+Nécessaire seulement pour l'affichage en **plein écran** par CarPlay : « À l'écoute » et la carte en direct s'en passent
+(voir [`LISEZMOI.md`](LISEZMOI.md)).
 
 1. Compte **Apple Developer** payant (99 €/an) : https://developer.apple.com/programs/
 2. Formulaire : https://developer.apple.com/contact/carplay/ (connecté avec ce compte).

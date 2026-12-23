@@ -135,6 +135,7 @@
   .th .a{color:var(--amber)} .th .r{color:var(--red)}
   .oilres{display:flex;flex-direction:column;gap:.8vh;font-size:.85em}
   .oilres button{text-align:left}
+  #carPic{width:min(100%,46vh);height:auto;align-self:center;border:1px solid var(--grid);border-radius:4px}
   #repText{width:100%;min-height:24vh;font:inherit;font-size:16px;background:var(--bg);color:var(--txt);border:1px solid var(--g-dim);
     border-radius:4px;padding:1vh;-webkit-user-select:text;user-select:text}
 
@@ -317,6 +318,14 @@
     Raccourci : touchez l'indicateur en haut de l'écran (DÉMO / LIAISON PERDUE) pour vous connecter.</p>
     <div id="log"></div>
   </div>
+  <div class="card" id="carCard" hidden>
+    <span class="label">ÉCRAN DE LA VOITURE (CARPLAY)</span>
+    <p>Affiche les valeurs sur l'écran de l'Audi, dans « À l'écoute » de CarPlay. Rien à installer.</p>
+    <button id="bCar">AFFICHER SUR L'ÉCRAN DE LA VOITURE</button>
+    <button id="bCarView" hidden></button>
+    <canvas id="carPic" width="512" height="512" hidden></canvas>
+    <p id="carMsg"></p>
+  </div>
   <div class="card">
     <span class="label">TEMPÉRATURE D'HUILE (AUDI)</span>
     <p id="oilState"></p>
@@ -387,7 +396,7 @@ function typing(){
   if(on) requestAnimationFrame(()=>a.scrollIntoView({block:'center'}));
 }
 for(const e of ['resize','focusin','focusout']) addEventListener(e,typing);
-const VERSION='2.1 · 23 décembre 2026';
+const VERSION='2.2 · 23 décembre 2026';
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fin=Number.isFinite;
@@ -494,11 +503,12 @@ function applyCard4(){
     : '✓ Affichée dans la 4e case (adresse '+oilCfg.did+(oilCfg.ext?', session de diagnostic étendue':'')+(oilCfg.auto?', trouvée automatiquement':', choisie à la main')+').';
 }
 const SHOWMAX={water:1,iat:1,oil:1};
+const level=(k,v)=>!fin(v)?0:v>=CFG[k][3]?2:v>=CFG[k][2]?1:v<COLD[k]?-1:0;   // -1 froid, 1 orange, 2 rouge
 function setCard(slot,k){
   const o=CARDS[slot], [mn,mx,w,r]=CFG[k], v=D[k], ok=fin(v);
   const shown=ok?String(Math.round(v)):'--';
   const n=ok?Math.round(clamp01((v-mn)/(mx-mn))*20):0;
-  const lvl=!ok?0:v>=r?2:v>=w?1:v<COLD[k]?-1:0;
+  const lvl=level(k,v);
   const key=shown+'|'+n+'|'+lvl;
   if(key!==o.last){
     o.last=key; o.txt.nodeValue=shown;
@@ -531,6 +541,8 @@ const gtxt=(y,size,s)=>{ const t=svgEl('text',{x:CX,y,'font-size':size,'text-anc
 const bTxt=gtxt(165,54,'-.--'), bUnit=gtxt(190,14,'bar'), tgTxt=gtxt(228,14,''), pkTxt=gtxt(250,14,'');
 const tgMark=svgEl('path',{visibility:'hidden'}), pkMark=svgEl('path',{visibility:'hidden'});
 const segFill=new Array(SEG).fill('');
+const SEG0=Math.round((0-BMIN)/(BMAX-BMIN)*SEG), segsOn=v=>fin(v)?Math.round(clamp01((v-BMIN)/(BMAX-BMIN))*SEG):0;
+const segColor=(i,n)=>i>=n?C.off:i<SEG0?C.dim:i>=SEG*0.9?C.crit:i>=SEG*0.78?C.warn:C.g;
 let lastB='', lastPk='', lastTg='';
 function themeGauge(){
   for(const t of [...ticks,bUnit,pkTxt]) t.setAttribute('fill',C.mid);
@@ -552,10 +564,9 @@ function drawBoost(){
   if(pt!==lastPk){ pkTxt.textContent=pt; lastPk=pt; mark(pkMark,fin(pk)?pk:NaN,R+1,R+9); }
   const tg=D.target, tt=fin(tg)?'DEMANDÉ '+tg.toFixed(2):'';
   if(tt!==lastTg){ tgTxt.textContent=tt; lastTg=tt; mark(tgMark,fin(tg)?tg:NaN,R-24,R-35); }
-  const n=ok?Math.round(clamp01((v-BMIN)/(BMAX-BMIN))*SEG):0, zero=Math.round((0-BMIN)/(BMAX-BMIN)*SEG);
+  const n=segsOn(v);
   for(let i=0;i<SEG;i++){
-    let f=C.off;
-    if(i<n) f=i<zero?C.dim:(i>=SEG*0.9?C.crit:i>=SEG*0.78?C.warn:C.g);
+    const f=segColor(i,n);
     if(segFill[i]!==f){ segs[i].setAttribute('fill',f); segFill[i]=f; }
   }
 }
@@ -1199,6 +1210,8 @@ function resetOil(){ stopLive(); setOil(null); $('oilResults').textContent='Reto
 const ANDROID=!!window.MFDAndroid;
 const IOS_APP=!!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.mfd);
 const NATIVE=ANDROID||IOS_APP;
+let CARPLAY=false;            // page affichée en plein écran sur CarPlay par l'app iPhone
+const IPHONE=/iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document;
 const bridge=m=>{ try{ if(ANDROID) window.MFDAndroid.postMessage(m); else if(IOS_APP) window.webkit.messageHandlers.mfd.postMessage(m); }catch(e){} };
 
 // ---------- Bluetooth LE dans le navigateur (Bluefy sur iPhone, Chrome sur Android / ordinateur) ----------
@@ -1327,7 +1340,7 @@ function stopLinks(){
   T.write=null; T.kind=''; gen++; stopWait();
 }
 
-function BT_MSG(){ return /iPhone|iPad|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document
+function BT_MSG(){ return IPHONE
   ? "Ce navigateur (Safari) ne peut pas utiliser le Bluetooth.\n\n1. Installez l'app gratuite « Bluefy – Web BLE Browser » depuis l'App Store.\n2. Ouvrez ce même lien DANS Bluefy (copiez-collez-le dans sa barre d'adresse).\n3. Revenez ici et appuyez sur le bouton Bluetooth."
   : "Ce navigateur ne peut pas utiliser le Bluetooth. Utilisez Chrome (Android ou ordinateur)."; }
 
@@ -1403,6 +1416,7 @@ function applyTH(){
   for(const k in TH){ CFG[k][2]=TH[k][0]; CFG[k][3]=TH[k][1];
     $('th-'+k+'-0').value=TH[k][0]; $('th-'+k+'-1').value=TH[k][1]; }
   for(const k in CARDS) CARDS[k].last=null;
+  if(IOS_APP) bridge('seuils:'+JSON.stringify(TH));                // pour la carte en direct de l'app iPhone
 }
 for(const k in TH) for(const i of [0,1]) $('th-'+k+'-'+i).addEventListener('change',e=>{
   const v=parseFloat(e.target.value); if(!isNaN(v)) TH[k][i]=v;
@@ -1431,7 +1445,7 @@ function beep(){
   try{ navigator.vibrate && navigator.vibrate([150,80,150]); }catch(e){}
 }
 const alertEl=$('alert');
-let lvlPrev={}, muteUntil=0, lastBeep=0, testUntil=0, lastAlertTxt='';
+let lvlPrev={}, muteUntil=0, lastBeep=0, testUntil=0, lastAlertTxt='', alertMsg='';
 alertEl.onclick=()=>{ muteUntil=performance.now()+120000; };
 $('bAlertTest').onclick=()=>{ audio(); muteUntil=0; testUntil=performance.now()+4000; };
 function checkAlerts(){
@@ -1449,13 +1463,125 @@ function checkAlerts(){
     lvlPrev[k]=lvl;
     if(lvl){ msg.push(TH_NOM[k]+' '+Math.round(v)+' °C'); worst=Math.max(worst,lvl); }
   }
-  const cls=worst===2?'crit':worst===1?'warn':'';
+  const cls=worst===2?'crit':worst===1?'warn':''; alertMsg=msg.join(' · ');
   const txt=worst?(worst===2?'⚠ ':'')+msg.join(' · ')+(worst===2?'<small>'+(now<muteUntil?'son coupé':'toucher pour couper le son')+'</small>':''):'';
   if(alertEl.className!==cls) alertEl.className=cls;
   if(txt!==lastAlertTxt){ alertEl.innerHTML=txt; lastAlertTxt=txt; }
   if(worst===2 && now>=muteUntil && now-lastBeep>2000){ beep(); lastBeep=now; }
 }
 setInterval(checkAlerts,500);
+
+// ================================================================ Écran de la voiture (CarPlay)
+// CarPlay n'affiche pas les pages web, mais son écran « À l'écoute » montre le titre et la pochette du son joué par l'iPhone,
+// même quand il vient d'une page. MFD joue donc un son muet et publie ses valeurs à la place du titre et de la pochette :
+// ni app à installer, ni autorisation d'Apple. En contrepartie, l'iPhone ne joue plus de musique pendant ce temps.
+const CAR_KEY='mfd.voiture', CAR_VIEWS=['BOOST','TEMPÉRATURES','TOUT'], MONO='Menlo,Consolas,"DejaVu Sans Mono",monospace';
+const car={on:false, view:store.get('mfd.voitureVue',0)%3, snd:null, last:''};
+const pic=$('carPic'), px=pic.getContext('2d'), PX=pic.width/300, arc=segs.map(g=>new Path2D(g.getAttribute('d')));
+function carText(t,x,y,size,color,align='center'){ px.font='bold '+size+'px '+MONO; px.textAlign=align; px.fillStyle=color; px.fillText(t,x,y); }
+const LVLC=l=>l===2?C.crit:l===1?C.warn:l===-1?C.cold:C.g;
+const CAR_NOM={oil:'HUILE',load:'CHARGE',water:'EAU',iat:'ADM.'}, CAR_U={oil:'°',load:'%',water:'°',iat:'°'};
+function carBar(k,x,y,w,h){
+  const [mn,mx]=CFG[k], v=S[k], n=fin(v)?Math.round(clamp01((v-mn)/(mx-mn))*16):0, c=LVLC(level(k,v));
+  for(let i=0;i<16;i++){ px.fillStyle=i<n?c:C.off; px.fillRect(x+i*w/16,y,w/16-2,h); }
+}
+const carVal=k=>fin(S[k])?Math.round(S[k])+CAR_U[k]:'--';
+// L'image : un carré de 300 unités (512 points, la taille qui marche le mieux sur iPhone), à lire de loin.
+function carDraw(){
+  px.setTransform(PX,0,0,PX,0,0); px.fillStyle=C.bg; px.fillRect(0,0,300,300);
+  const b=S.boost, bt=fin(b)?b.toFixed(2):'-.--';
+  if(car.view===0){
+    px.save(); px.translate(0,-10); const n=segsOn(b); arc.forEach((g,i)=>{ px.fillStyle=segColor(i,n); px.fill(g); }); px.restore();
+    carText('BOOST',150,96,17,C.mid); carText(bt,150,160,60,C.g); carText('bar',150,184,17,C.mid);
+    [[CARD4,72],['water',228]].forEach(([k,x])=>{ carText(CAR_NOM[k],x,248,15,C.mid); carText(carVal(k),x,291,46,LVLC(level(k,S[k]))); });
+  }else if(car.view===1){
+    [CARD4,'water','iat'].forEach((k,i)=>{ const y=i*100;
+      carText(CAR_NOM[k],14,y+44,26,C.mid,'left'); carText(carVal(k),290,y+72,76,LVLC(level(k,S[k])),'right'); carBar(k,14,y+82,274,10); });
+  }else{
+    carText('BOOST',75,34,18,C.mid); carText(bt,75,92,50,C.g);
+    { const n=Math.round(segsOn(b)*16/SEG); for(let i=0;i<16;i++){ px.fillStyle=segColor(Math.round(i*SEG/16),i<n?SEG:0); px.fillRect(10+i*130/16,110,130/16-2,12); } }
+    [[CARD4,150,0],['water',0,150],['iat',150,150]].forEach(([k,x,y])=>{
+      carText(CAR_NOM[k],x+75,y+34,18,C.mid); carText(carVal(k),x+75,y+92,54,LVLC(level(k,S[k]))); carBar(k,x+10,y+110,130,12); });
+    px.fillStyle=C.grid; px.fillRect(149,8,2,284); px.fillRect(8,149,284,2);
+  }
+  const live=link==='live'||link==='native', band=live?(alertEl.className?alertMsg:''):ST[link][0];
+  if(band){ const c=link==='demo'?C.dim:alertEl.className==='warn'?C.warn:C.crit, h=link==='demo'?24:44;
+    px.fillStyle=live||link==='demo'?c:C.warn; px.fillRect(0,0,300,h);
+    let z=h*.62; px.font='bold '+z+'px '+MONO; z*=Math.min(1,284/px.measureText(band).width); carText(band,150,h*.5+z*.36,z,C.bg); }
+}
+function carLines(){
+  const b='BOOST '+(fin(S.boost)?S.boost.toFixed(2)+' bar':'--'), t=k=>CAR_NOM[k]+' '+(fin(S[k])?Math.round(S[k])+(CAR_U[k]==='%'?' %':' °C'):'--');
+  let l=car.view===1?[t(CARD4),t('water')+' · '+t('iat')]:[b,t(CARD4)+' · '+t('water')];
+  if(link==='demo') l[0]='DÉMO · '+l[0];
+  else if(link!=='live' && link!=='native') l=[ST[link][0],'MFD A4'];
+  else if(alertEl.className) l=['⚠ '+alertMsg,car.view===1?b:l[0]];
+  return [...l, (fin(MAX.boost)?'PIC '+MAX.boost.toFixed(2)+' bar':'MFD A4')+(fin(S.volt)?' · '+S.volt.toFixed(1)+' V':'')];
+}
+function carTick(){ if(car.on){ carDraw(); if(!IOS_APP) carShow(carLines()); } }       // l'app iPhone publie elle-même, même verrouillée
+function carShow(l){
+  const src=pic.toDataURL('image/png'), key=l.join('|')+src;
+  if(key===car.last) return; car.last=key;
+  try{ navigator.mediaSession.metadata=new MediaMetadata({title:l[0], artist:l[1], album:l[2], artwork:[{src, sizes:'512x512', type:'image/png'}]}); }catch(e){}
+}
+setInterval(carTick,1000);
+// iOS peut arrêter la page dès que le navigateur n'est plus à l'écran : les dernières valeurs resteraient figées dans la voiture.
+// On les remplace tout de suite par un message ; si la page tourne encore, le vrai affichage revient à la seconde suivante.
+document.addEventListener('visibilitychange',()=>{
+  if(!car.on || IOS_APP && document.visibilityState==='hidden') return;
+  if(document.visibilityState!=='hidden'){
+    carTick();       // le son a pu être coupé par iOS ou remplacé par de la musique : on demande avant de le relancer
+    setTimeout(()=>{ if(car.on && car.snd.paused && document.visibilityState!=='hidden')
+      ask('L\'écran de la voiture est en pause.','REPRENDRE','PLUS TARD').then(ok=>{ if(ok) car.snd.play().catch(()=>{}); }); },700);
+    return;
+  }
+  car.last=''; px.setTransform(PX,0,0,PX,0,0); px.fillStyle=C.bg; px.fillRect(0,0,300,300);
+  carText('EN PAUSE',150,140,44,C.warn); carText('rouvrez MFD',150,180,24,C.mid); carText('sur l\'iPhone',150,210,24,C.mid);
+  carShow(['EN PAUSE','Rouvrez MFD sur l\'iPhone','MFD A4']);
+});
+function carSet(v){ car.view=v; store.set('mfd.voitureVue',v||null); carTick(); carUi(); }
+function carView(d){ carSet((car.view+d+3)%3); if(IOS_APP) bridge('ecoute:vue:'+car.view); }
+// Une minute de silence, jouée en boucle : trop court, un son n'apparaît pas dans « À l'écoute ».
+function silence(){
+  const r=8000, n=r*60, b=new ArrayBuffer(44+n), v=new DataView(b), txt=(o,t)=>{ for(let i=0;i<4;i++) v.setUint8(o+i,t.charCodeAt(i)); };
+  txt(0,'RIFF'); v.setUint32(4,36+n,true); txt(8,'WAVE'); txt(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,r,true); v.setUint32(28,r,true); v.setUint16(32,1,true); v.setUint16(34,8,true); txt(36,'data'); v.setUint32(40,n,true);
+  new Uint8Array(b,44).fill(128);
+  return new Blob([b],{type:'audio/wav'});
+}
+async function carStart(){                    // à appeler pendant un toucher : l'iPhone refuse sinon de jouer un son
+  if(car.on) return;
+  if(IOS_APP){ car.on=true; car.snd={paused:true, play:async()=>bridge('ecoute:jouer')}; bridge('ecoute:vue:'+car.view); bridge('ecoute:jouer'); store.set(CAR_KEY,true); carTick(); carUi(); return; }
+  if(!car.snd){ const a=car.snd=new Audio(URL.createObjectURL(silence())); a.loop=true; a.onplay=a.onpause=()=>carUi(); }
+  car.on=true; car.last=''; carTick();
+  const say={play:()=>car.snd.play().catch(()=>{}), pause:()=>car.snd.pause(), nexttrack:()=>carView(1), previoustrack:()=>carView(-1)};
+  for(const k in say) try{ navigator.mediaSession.setActionHandler(k,say[k]); }catch(e){}
+  try{ navigator.mediaSession.setPositionState({duration:Infinity, playbackRate:1, position:0}); }catch(e){}       // en direct : pas de barre de lecture
+  try{ await car.snd.play(); store.set(CAR_KEY,true); log('Valeurs envoyées à l\'écran « À l\'écoute » de CarPlay.'); }
+  catch(e){ car.on=false; log('Écran de la voiture : son refusé ('+errTxt(e)+').'); }
+  carUi();
+}
+function carStop(){
+  car.on=false; store.set(CAR_KEY,null); if(IOS_APP) bridge('ecoute:stop'); else car.snd.pause();
+  try{ navigator.mediaSession.metadata=null; }catch(e){}
+  carUi();
+}
+function carUi(){
+  $('bCar').textContent=car.on?'ARRÊTER L\'ÉCRAN DE LA VOITURE':'AFFICHER SUR L\'ÉCRAN DE LA VOITURE'; $('bCar').classList.toggle('sel',car.on);
+  pic.hidden=$('bCarView').hidden=!car.on; $('bCarView').textContent='VUE : '+CAR_VIEWS[car.view];
+  $('carMsg').textContent=!car.on?'1. Reliez l\'iPhone à la voiture en CarPlay. 2. Touchez ce bouton. 3. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute ». La musique de l\'iPhone s\'arrête pendant ce temps.'
+    : car.snd.paused?'En pause : appuyez sur lecture sur l\'écran de la voiture, ou touchez deux fois le bouton ci-dessus.'
+    : '✓ Image envoyée. Sur l\'écran de l\'Audi, ouvrez « À l\'écoute ». Suivant et précédent (écran ou volant) changent de vue. '+(IOS_APP?'Vous pouvez verrouiller l\'iPhone.':'Gardez cette page ouverte.');
+}
+$('bCar').onclick=()=>{ car.on?carStop():carStart(); };
+$('bCarView').onclick=()=>carView(1);
+if((IOS_APP || IPHONE && !NATIVE) && 'mediaSession' in navigator){
+  $('carCard').hidden=false; carUi();
+  // Déjà utilisé : l'affichage reprend tout seul dans l'app. Dans un navigateur, il faut un toucher : celui qui connecte l'adaptateur,
+  // ou le suivant. Jamais en mode démo : la page rouverte à la maison couperait la musique.
+  const again=()=>{ if(!car.on && !CARPLAY && store.get(CAR_KEY,false)) carStart(); };
+  if(IOS_APP) setTimeout(again,1500);
+  else addEventListener('click',e=>{ const t=e.target; if(!t.closest('#carCard') && (link!=='demo' || t.closest('#bObd,#cta') || srcEl.contains(t))) again(); },true);
+}
 
 // ================================================================ Diagnostic
 // Explications des codes défaut génériques les plus courants (rédaction maison, en français).
@@ -1755,7 +1881,8 @@ window.MFD={
     $('autoHelp').textContent=on?'MFD s\'ouvre tout seul quand cet appareil démarre.'
       :'Pour que MFD s\'ouvre tout seul au démarrage : touchez ce bouton, choisissez MFD dans la liste, puis autorisez l\'affichage par-dessus les autres applis.'; },
   log,
-  carplay(){ document.body.classList.add('carplay'); resizeGraph(); },
+  carPlaying(on,v){ if(car.snd) car.snd.paused=!on; carSet(v); },       // app iPhone : son en marche ou en pause, vue affichée dans la voiture
+  carplay(){ CARPLAY=true; document.body.classList.add('carplay'); resizeGraph(); },
   nextPage(){ const cur=document.querySelector('main.active').id;
     const i=CAR_PAGES.indexOf(cur); showPage(CAR_PAGES[(i+1)%CAR_PAGES.length]); },
   chrono(){ if(!$('p-lap').classList.contains('active')) showPage('p-lap'); run?chronoLap():chronoStart(); },

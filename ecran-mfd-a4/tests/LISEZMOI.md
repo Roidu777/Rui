@@ -41,8 +41,10 @@ Les tests tournent aussi tout seuls sur GitHub à chaque modification de la page
 - Appareil lent : lueurs et lignes de balayage enlevées toutes seules. Clavier d'Android : le champ à remplir reste visible.
 - Alerte de température (bandeau, voix), moteur froid en bleu, thème, témoin de rapport, glissement entre pages.
 - Chronos 0-100 et 80-120 km/h.
+- Écran de la voiture (« À l'écoute » de CarPlay) : image et textes publiés, vues changées par les boutons du volant, alerte,
+  pause quand la page n'est plus à l'écran, reprise en connectant l'adaptateur (jamais en démo).
 - App Android (la page dialogue avec l'adaptateur à travers l'app, recherche visible, message si rien n'est trouvé) et app
-  iPhone (valeurs et état envoyés par l'app).
+  iPhone (valeurs et état envoyés par l'app, seuils et écran de la voiture transmis à l'app).
 
 `android/essai.js` installe l'app dans un **vrai Android** (émulateurs Android 7, 9, 10, 11 et 14 lancés par
 `.github/workflows/android-mfd.yml`) et la relie à ce même simulateur, comme à un adaptateur Wi-Fi : premier lancement,
@@ -54,7 +56,7 @@ grâce à [Bumble](https://google.github.io/bumble/platforms/android.html), reli
 l'émulateur. Recherche, connexion, test complet, adaptateur éteint puis rallumé, Bluetooth coupé puis remis, app fermée
 puis rouverte, boîtier redémarré.
 
-`ios/main.swift` fait la même chose pour le code de l'app iPhone (`carplay/MFD/OBDManager.swift`) : 55 vérifications,
+`ios/main.swift` fait la même chose pour le code de l'app iPhone (`carplay/MFD/OBDManager.swift`) : 62 vérifications,
 lancées sur un Mac par `.github/workflows/ios-mfd.yml` avant la compilation de l'app.
 
 ## Limites
