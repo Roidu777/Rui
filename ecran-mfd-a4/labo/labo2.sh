@@ -10,9 +10,11 @@ bas(){ local h; vue tmp; h=$(sips -g pixelHeight "$OUT/tmp.png" | awk '/pixelHei
 accueil(){ local i; for i in 1 2 3; do vue tmp; ./ou "$OUT/tmp.png" Calendar >/dev/null && return 0; bas; done; echo "accueil introuvable"; }
 images(){ xcrun simctl spawn "$U" log show --last "$1" --style compact --predicate 'eventMessage CONTAINS[c] "artwork" AND (process CONTAINS[c] "mediaremoted" OR process CONTAINS[c] "webkit" OR process CONTAINS[c] "carplay")' 2>/dev/null \
   | grep -iE "title|mime|width|height|identifier" | cut -c1-160 | tail -200 > "$OUT/$2.txt"; }
+journal(){ xcrun simctl spawn "$U" log show --last "$1" --style compact --predicate 'eventMessage CONTAINS "MFDLOG" OR (process == "mediaremoted" AND eventMessage CONTAINS[c] "command" AND eventMessage CONTAINS[c] "mfd")' 2>/dev/null | cut -c1-330 | tail -400 > "$OUT/$2.txt"; }
 defaults write com.apple.CrashReporter DialogType none
 [ $E = large ] && defaults write com.apple.iphonesimulator CarPlayExtraOptions -bool YES
 RT=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9-]+' | sort -V | tail -1)
+case $RT in *26-2) Y=280 ;; *) Y=266 ;; esac              # hauteur des boutons « suivant » et « lecture » : elle dépend d'iOS
 U=$(xcrun simctl create MFD com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RT"); echo "$U" > /tmp/udid; heure "$RT"
 xcrun simctl boot "$U"; swiftc -o clic labo/clic.swift; swiftc -o ou labo/ou.swift
 if [ $E = nav ]; then
@@ -61,7 +63,7 @@ case $E in
 nav)
   xcrun simctl launch "$U" fr.perso.nav; sleep 12; tel 1; doigt "AFFICHER SUR"; sleep 4; tel 2
   icone "Now Playing"; vue 2; mac 2; sleep 2; vue 3; heure écoute
-  ./clic carplay 665 267; sleep 3; vue 4; ./clic carplay 449 267; sleep 3; vue 5; tel 5; ./clic carplay 449 267; sleep 3; vue 6; heure boutons
+  ./clic carplay 665 $Y; sleep 3; vue 4; ./clic carplay 449 $Y; sleep 3; vue 5; tel 5; ./clic carplay 449 $Y; sleep 3; vue 6; heure boutons
   menu Device Home; sleep 6; vue 7; heure "navigateur quitté"
   xcrun simctl launch "$U" fr.perso.nav; sleep 6; vue 8; tel 8; heure "navigateur revenu"
   menu Device Lock; sleep 6; vue 9; heure "iPhone verrouillé" ;;
@@ -79,16 +81,16 @@ P
   icone "Now Playing"; sleep 4; for i in 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do vue $i; sleep 2; done; tel 25; images 100s journal-images; heure images
   # La vraie page : le bouton CONNECTER L'ADAPTATEUR relance l'affichage (Safari dit ensuite qu'il ne connaît pas le Bluetooth).
   xcrun simctl openurl "$U" "http://localhost:8123/index.html"; sleep 12; ./clic tel 200 666; sleep 4; tel 3; vue 3; mac 3; sleep 2; vue 4; images 20s journal-page
-  ./clic carplay 665 267; sleep 3; vue 5; tel 5; ./clic carplay 449 267; sleep 3; vue 6; sleep 3; vue 61; tel 6; ./clic carplay 449 267; sleep 3; vue 62 ;;
+  ./clic carplay 665 $Y; sleep 3; vue 5; tel 5; ./clic carplay 449 $Y; sleep 3; vue 6; sleep 3; vue 61; tel 6; ./clic carplay 449 $Y; sleep 3; vue 62 ;;
 app|app2|large)
   lance "webkit.messageHandlers.mfd.postMessage('connectWifi'); showPage('p-set'); carStart()"; sleep 12; tel 1
   icone "Now Playing"; sleep 5; vue 2; mac 2; sleep 2; vue 3; heure écoute
-  if [ $E != large ]; then ./clic carplay 665 267; sleep 3; vue 31; ./clic carplay 449 267; sleep 3; vue 32; ./clic carplay 449 267; sleep 3; vue 33; tel 33; fi
+  if [ $E != large ]; then ./clic carplay 665 $Y; sleep 3; vue 31; ./clic carplay 449 $Y; sleep 3; vue 32; ./clic carplay 449 $Y; sleep 3; vue 33; tel 33; fi
   accueil; bas; sleep 3; vue 4; mac 4; bas; sleep 2; vue 5; heure "tableau de bord"
   accueil; icone "Now Playing"; menu Device "App Switcher"; sleep 4; tel 6; ./clic glisse 200 430 200 40; sleep 5; tel 7; vue 7; mac 7; heure "app balayée"
   # Lecture depuis la voiture, app fermée : iOS la rouvre en arrière-plan.
-  if [ $E != large ]; then ./clic carplay 449 267; sleep 15; vue 8; mac 8; sleep 3; vue 81; xcrun simctl spawn "$U" launchctl list | grep -i perso
-    xcrun simctl terminate "$U" fr.perso.mfd; sleep 3; vue 9; ./clic carplay 449 267; sleep 15; vue 91; mac 91; sleep 20; vue 92; heure relancée; fi
+  if [ $E != large ]; then ./clic carplay 449 $Y; sleep 15; vue 8; mac 8; sleep 3; vue 81; journal 60s journal-relance1; xcrun simctl spawn "$U" launchctl list | grep -i perso
+    xcrun simctl terminate "$U" fr.perso.mfd; sleep 3; vue 9; ./clic carplay 449 $Y; sleep 15; vue 91; mac 91; sleep 20; vue 92; journal 90s journal-relance2; ./clic carplay 449 $Y; sleep 3; vue 93; heure relancée; fi
   menu Device Home ;;
 esac
 rm -f "$OUT/tmp.png" "$OUT/tmp-tel.png"; ls ~/Library/Logs/DiagnosticReports | grep -iE "mfd|carplay" | head; cp ~/Library/Logs/DiagnosticReports/MFD*.ips "$OUT"/ 2>/dev/null; heure fini
