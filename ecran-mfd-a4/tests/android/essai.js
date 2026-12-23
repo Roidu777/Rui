@@ -134,7 +134,8 @@ const tap = async (list, re) => { const n = list.find(n => re.test(n.text)); ass
 const front = async () => (await sh('dumpsys activity activities')).split('\n').filter(l => /ResumedActivity.*ActivityRecord/.test(l)).join(' ');
 const inFront = async () => (await front()).includes(APP);
 const behind = async () => { const f = await front(); return /ActivityRecord/.test(f) && !f.includes(APP); };   // un autre écran est devant
-const start = () => adb('shell', 'am', 'start', '-W', '-n', APP + '/.MainActivity');
+let opened = 0;
+const start = () => { opened = Date.now(); return adb('shell', 'am', 'start', '-W', '-n', APP + '/.MainActivity'); };
 // Journal d'Android, gardé avec les captures ; renvoie les plantages de l'app.
 const expected = new Set();      // plantages voulus par l'essai (numéros des processus)
 const pidOf = l => l.trim().split(/\s+/)[2];
@@ -321,10 +322,14 @@ async function finish() {
   await step('Boîtier redémarré : l\'app s\'ouvre et retrouve l\'adaptateur sans rien toucher', async () => {
     await sh(`appops set ${APP} SYSTEM_ALERT_WINDOW allow`);         // ce que fait le bouton « S'ouvrir au démarrage »
     const c = await crashes(); assert(!c, 'plantage :\n' + c);
+    // Android met 10 s à enregistrer que l'app a été rouverte : redémarré avant, il la croit encore arrêtée de force et ne la prévient pas.
+    await sleep(Math.max(0, opened + 12000 - Date.now()));
     adapter(false); await adb('reboot'); await until('arrêt d\'Android', 90000, async () => await sh('getprop sys.boot_completed') !== '1');
     await until('Android redémarré', 240000, async () => await sh('getprop sys.boot_completed') === '1'); const t = Date.now();
     await sh('wm dismiss-keyguard'); adapter(true);
-    await until('app ouverte', 90000, inFront); const s = ((Date.now() - t) / 1000).toFixed(0);
+    // Large : l'interface d'Android elle-même se bloque parfois une minute au démarrage de l'émulateur.
+    await until('app ouverte', 150000, inFront).catch(async e => { throw new Error(e.message + ' (' + await sh(`dumpsys package ${APP} | grep -m1 -o 'stopped=[a-z]*'`) + ')'); });
+    const s = ((Date.now() - t) / 1000).toFixed(0);
     await attach(); await live(60000); await edges(); await shot('demarrage');
     assert((await text('bAuto')).endsWith('OUI'), 'ouverture au démarrage : ' + await text('bAuto'));
     return `ouverte ${s} s après le démarrage d'Android, valeurs ${((Date.now() - t) / 1000).toFixed(0)} s après`;
