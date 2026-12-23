@@ -11,4 +11,5 @@ menu Device Home; sleep 3; tel 7                  # écran verrouillé rallumé 
 ./clic carplay 53 426; sleep 2; vue 8; ./clic carplay 53 426; sleep 2; vue 9
 ./clic glissecar 250 240 700 240; sleep 2; vue 10; ./clic glissecar 250 240 700 240; sleep 2; vue 11; mac 11
 P=$(pgrep -f "MFD.app/MFD" | head -1); echo "app : $P"; ps -o pid,etime,state,command -p "$P" | cut -c1-150
+ls -t ~/Library/Logs/DiagnosticReports | head; cp ~/Library/Logs/DiagnosticReports/MFD*.ips "$OUT"/ 2>/dev/null
 heure fini
