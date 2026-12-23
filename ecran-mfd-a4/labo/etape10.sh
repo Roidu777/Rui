@@ -1,6 +1,10 @@
 #!/bin/bash
 # Étape 10 : quelle forme d'image d'une page web arrive jusqu'à CarPlay (fond coloré) ? Une forme toutes les 14 s.
 . labo/commun.sh
+# L'écran simulé reste accroché à la première app qui a joué du son : service « À l'écoute » du simulateur remis à zéro.
+xcrun simctl terminate "$U" com.apple.mobilesafari; xcrun simctl terminate "$U" fr.perso.mfd
+ps ax | grep '[m]ediaremoted' | cut -c1-200
+ps ax | grep '[m]ediaremoted' | grep -i simruntime | awk '{print $1}' | xargs kill -9; sleep 4; vue 0
 cp labo/pochette.html /tmp/web/; python3 - <<'P'
 import zlib,struct
 w=600; raw=b''.join(b'\0'+b'\xff\xff\xff'*w for _ in range(w))
