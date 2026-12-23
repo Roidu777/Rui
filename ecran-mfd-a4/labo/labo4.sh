@@ -75,11 +75,12 @@ if [ $E = large ]; then X1=1134 X2=818 Y=480; else X1=665 X2=449 Y=266; fi      
 ./clic carplay $X1 $Y; sleep 3; vue 5; lit 5; ./clic carplay $X1 $Y; sleep 3; vue 51; lit 51; ./clic carplay $X1 $Y; sleep 2
 ./clic carplay $X2 $Y; sleep 3; vue 6; lit 6; tel 6; ./clic carplay $X2 $Y; sleep 3; vue 7; lit 7; heure "page : boutons"
 
-# Réglages de CarPlay : texte de chaque écran, puis l'option des pochettes si elle existe.
-P=r; accueil; icone "Settings"; sleep 2; vue 1; lit 1; p=
-for i in 2 3 4 5; do p=$(./ou "$OUT/r$((i-1)).png" Album) && break; ./clic glissecar $((W/2)) $((H*3/4)) $((W/2)) $((H/4)); sleep 3; vue $i; lit $i; done
-if [ -n "$p" ]; then ./clic carplay ${p% *} ${p#* }; sleep 3; vue 8; lit 8; heure "pochettes : touché en $p"; else heure "pochettes : option introuvable"; fi
-accueil; icone "Now Playing"; sleep 3; vue 9; lit 9; sleep 2; vue 91; lit 91; mac 9; heure "écoute avec pochette"
+# Réglages de CarPlay → Display → « Show Album Art in Now Playing » : texte de chaque écran, puis l'option touchée.
+P=r; n=1; accueil; icone "Settings"; sleep 2; vue 1; lit 1
+cherche(){ local i; for i in 1 2 3 4; do p=$(./ou "$OUT/r$n.png" "$1") && return 0; ./clic glissecar $((W/2)) $((H*3/4)) $((W/2)) $((H/4)); sleep 3; n=$((n+1)); vue $n; lit $n; done; return 1; }
+for t in Display Appearance; do ./ou "$OUT/r$n.png" Album >/dev/null && break; cherche $t || continue; ./clic carplay ${p% *} ${p#* }; sleep 3; n=$((n+1)); vue $n; lit $n; break; done
+if cherche Album; then ./clic carplay ${p% *} ${p#* }; sleep 3; vue 80; lit 80; heure "pochettes : touché en $p"; else heure "pochettes : option introuvable"; fi
+accueil; icone "Now Playing"; sleep 3; vue 90; lit 90; sleep 2; vue 91; lit 91; mac 90; heure "écoute avec pochette"
 
 P=n; menu Device Home; sleep 6; vue 8; lit 8; heure "page : navigateur quitté"
 xcrun simctl launch "$U" fr.perso.nav; sleep 6; vue 9; lit 9; tel 9; heure "page : navigateur revenu"
