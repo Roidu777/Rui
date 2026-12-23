@@ -10,21 +10,28 @@ final class Ecoute {
     static let shared = Ecoute()
     /// Prévient la page : son en marche ou en pause, vue affichée (0 boost, 1 températures, 2 tout).
     var surEtat: ((Bool, Int) -> Void)?
-    var vue = 0 { didSet { publier() } }
+    var vue = UserDefaults.standard.integer(forKey: "ecouteVue") { didSet { UserDefaults.standard.set(vue, forKey: "ecouteVue"); publier() } }
+    private static let cle = "ecoute"         // affichage voulu par l'utilisateur, retenu d'un lancement à l'autre
     private var joue: Bool { son?.isPlaying == true }
     private var son: AVAudioPlayer?
     private var minuteur: Timer?
+    private var branches = false              // boutons de la voiture reliés à l'app
     private var dernier: (Valeurs, Int, Bool)?
 
     // MARK: Son muet et boutons
 
+    /// Au lancement : si l'affichage était en marche la dernière fois, le bouton lecture de la voiture suffit à le relancer.
+    /// iOS ouvre alors l'app en arrière-plan, iPhone verrouillé dans la poche.
+    func preparer() { if UserDefaults.standard.bool(forKey: Self.cle) { boutons(true) } }
+
     @discardableResult func jouer() -> Bool {
         do {
-            if son == nil { son = try AVAudioPlayer(data: Self.silence()); son?.numberOfLoops = -1; boutons(true) }
+            if son == nil { son = try AVAudioPlayer(data: Self.silence()); son?.numberOfLoops = -1 }
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
         } catch { OBDManager.shared.onLog?("Écran de la voiture : \(error.localizedDescription)"); return false }
         guard son?.play() == true else { return false }
+        UserDefaults.standard.set(true, forKey: Self.cle); boutons(true)
         if minuteur == nil { minuteur = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.publier() } }
         dernier = nil; publier()
         return true
@@ -32,16 +39,23 @@ final class Ecoute {
 
     func pause() { son?.pause(); publier() }
 
-    func arreter() {
+    /// Arrêt demandé dans les réglages.
+    func arreter() { UserDefaults.standard.removeObject(forKey: Self.cle); boutons(false); couper() }
+
+    /// Efface l'écran de la voiture, par exemple quand l'app se ferme.
+    func couper() {
         minuteur?.invalidate(); minuteur = nil; dernier = nil
-        son?.stop(); son = nil; boutons(false)
+        son?.stop(); son = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        MPNowPlayingInfoCenter.default().playbackState = .stopped
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     /// Boutons de l'écran de la voiture et du volant : lecture, pause, suivant et précédent (changent de vue).
     /// Rendus à la musique dès que l'affichage est arrêté.
     private func boutons(_ actifs: Bool) {
+        guard actifs != branches else { return }
+        branches = actifs
         let c = MPRemoteCommandCenter.shared()
         let faire: [(MPRemoteCommand, (Ecoute) -> Bool)] = [
             (c.playCommand, { $0.jouer() }),

@@ -1,40 +1,21 @@
-# Provisoire : essais sur un écran CarPlay simulé (simulateur d'iPhone d'un Mac de GitHub), par étapes.
+# Provisoire : essais sur un écran CarPlay simulé (simulateur d'iPhone des Mac de GitHub), un Mac par essai.
 name: Labo CarPlay
 on:
   push:
     branches: [claude/sweet-dirac-a311rs]
     paths: ['ecran-mfd-a4/labo/relance.txt']
-concurrency: { group: labo-carplay-26, cancel-in-progress: true }
+concurrency: { group: labo-carplay-26b, cancel-in-progress: true }
 jobs:
   labo:
+    strategy: { fail-fast: false, matrix: { essai: [page, app, large] } }
+    name: ${{ matrix.essai }}
     runs-on: macos-26
-    timeout-minutes: 150
+    timeout-minutes: 30
     defaults: { run: { working-directory: ecran-mfd-a4 } }
     steps:
       - uses: actions/checkout@v4
-      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
-      - { name: Étape 1, run: ETAPE=1 bash labo/labo.sh }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-1, path: ecran-mfd-a4/captures1, retention-days: 3 } }
-      - { name: Étape 2, run: bash labo/attendre.sh 2 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-2, path: ecran-mfd-a4/captures2, retention-days: 3 } }
-      - { name: Étape 3, run: bash labo/attendre.sh 3 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-3, path: ecran-mfd-a4/captures3, retention-days: 3 } }
-      - { name: Étape 4, run: bash labo/attendre.sh 4 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-4, path: ecran-mfd-a4/captures4, retention-days: 3 } }
-      - { name: Étape 5, run: bash labo/attendre.sh 5 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-5, path: ecran-mfd-a4/captures5, retention-days: 3 } }
-      - { name: Étape 6, run: bash labo/attendre.sh 6 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-6, path: ecran-mfd-a4/captures6, retention-days: 3 } }
-      - { name: Étape 7, run: bash labo/attendre.sh 7 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-7, path: ecran-mfd-a4/captures7, retention-days: 3 } }
-      - { name: Étape 8, run: bash labo/attendre.sh 8 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-8, path: ecran-mfd-a4/captures8, retention-days: 3 } }
-      - { name: Étape 9, run: bash labo/attendre.sh 9 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-9, path: ecran-mfd-a4/captures9, retention-days: 3 } }
-      - { name: Étape 10, run: bash labo/attendre.sh 10 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-10, path: ecran-mfd-a4/captures10, retention-days: 3 } }
-      - { name: Étape 11, run: bash labo/attendre.sh 11 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-11, path: ecran-mfd-a4/captures11, retention-days: 3 } }
-      - { name: Étape 12, run: bash labo/attendre.sh 12 }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-12, path: ecran-mfd-a4/captures12, retention-days: 3 } }
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+        if: matrix.essai != 'page'
+      - { name: Essai, timeout-minutes: 22, run: bash labo/labo2.sh ${{ matrix.essai }} }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: "captures-${{ matrix.essai }}", path: "ecran-mfd-a4/captures-${{ matrix.essai }}", retention-days: 3 } }

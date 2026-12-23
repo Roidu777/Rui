@@ -9,7 +9,7 @@ const c=document.createElement('canvas'),x=c.getContext('2d');
 async function pose(){
   if(k<0||performance.now()-depuis>14000){ k=(k+1)%suite.length; n=0; depuis=performance.now(); }
   const [v,quand]=suite[k]; n++; if(quand==='fixe'&&n>1) return;
-  c.width=c.height=/256/.test(v)?256:600; x.fillStyle=['#00ff40','#ffb000','#ff2020','#2080ff','#ffffff','#ff40ff'][k]; x.fillRect(0,0,c.width,c.width); x.fillStyle='#000'; x.font='bold '+c.width/2+'px Menlo'; x.fillText(n,c.width/8,c.width*.7);
+  c.width=c.height=/256/.test(v)?256:512; x.fillStyle=['#00ff40','#ffb000','#ff2020','#2080ff','#ffffff','#ff40ff'][k]; x.fillRect(0,0,c.width,c.width); x.fillStyle='#000'; x.font='bold '+c.width/2+'px Menlo'; x.fillText(n,c.width/8,c.width*.7);
   const jpeg=/jpeg/.test(v), src=/http/.test(v)?'/carre.png':/blob/.test(v)?URL.createObjectURL(await new Promise(r=>c.toBlob(r,'image/png'))):c.toDataURL(jpeg?'image/jpeg':'image/png',.85);
   navigator.mediaSession.metadata=new MediaMetadata({title:v+' '+n,artist:quand,album:'image '+src.length+' car.',artwork:[{src,sizes:c.width+'x'+c.width,type:jpeg?'image/jpeg':'image/png'}]});
   document.querySelector('p').textContent=v+' '+n+' '+quand+' '+src.length;

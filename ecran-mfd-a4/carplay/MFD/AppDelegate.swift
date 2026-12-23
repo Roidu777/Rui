@@ -4,15 +4,16 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Au plus tôt : l'app peut être lancée sans écran (raccourci « Afficher MFD sur CarPlay »).
+        // Au plus tôt : l'app peut être lancée sans écran (raccourci « Afficher MFD sur CarPlay », bouton lecture de la voiture).
         _ = OBDManager.shared
+        Ecoute.shared.preparer()
         if #available(iOS 18.0, *) { CarteEnDirect.shared.surveiller() }
         return true
     }
 
     /// App fermée par l'utilisateur : aucune valeur ne doit rester figée sur l'écran de la voiture.
     func applicationWillTerminate(_ application: UIApplication) {
-        Ecoute.shared.arreter()
+        Ecoute.shared.couper()
         if #available(iOS 18.0, *) { CarteEnDirect.shared.finir() }
         Thread.sleep(forTimeInterval: 0.3)      // le temps qu'iOS reçoive l'effacement
     }
