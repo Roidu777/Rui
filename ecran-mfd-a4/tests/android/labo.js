@@ -24,7 +24,7 @@ const V = {
   'une seule taille de texte': css('*{font-size:16px!important}'),
   'chiffres ordinaires': css('*{font-variant-numeric:normal!important}'),
   'sans gras': css('*{font-weight:normal!important}'),
-  'sans accents ni symboles': src.replace(/<body>[\s\S]*?<script>/, m => m.replace(/[^\x00-\x7f]/g, 'x')),
+  'sans accents ni symboles': src.replace(/<\/head>[\s\S]*?<script>/, m => m.replace(/[^\x00-\x7f]/g, 'x')),
   'image fixe': before('window.requestAnimationFrame=()=>0;'),
   'cinq images par seconde': before('window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),200);'),
   'sans programme': src.replace(/<script>[\s\S]*<\/script>/, ''),
