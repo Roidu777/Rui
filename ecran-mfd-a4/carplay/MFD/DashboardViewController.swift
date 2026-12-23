@@ -10,6 +10,7 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
     private var timer: Timer?
     private var lastState = ""
     private var loaded = false
+    private var tours = 0
 
     init(carPlay: Bool) {
         self.carPlay = carPlay
@@ -63,7 +64,7 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
     func webView(_ w: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
         lastState = ""
-        if carPlay { js("MFD.carplay()") }
+        if carPlay { js("MFD.carplay()") } else { Ecoute.shared.annoncer() }
         #if DEBUG
         // Essais dans le simulateur : programme à lancer une fois la page chargée.
         if !carPlay, let t = ProcessInfo.processInfo.environment["MFD_JS"] { js(t) }
@@ -98,6 +99,8 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
                 js("MFD.set(\(s))")
             }
             lastState = "live"
+            tours += 1
+            if !carPlay, tours % 10 == 0 { Ecoute.shared.reprendre() }       // une fois par seconde
             return
         }
         // Pas de données : la page affiche « -- » et l'état (CONNEXION…, CONTACT ? avec la tension, LIAISON PERDUE, démo).

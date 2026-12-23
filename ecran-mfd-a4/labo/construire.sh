@@ -13,7 +13,9 @@ r('{ [weak self] _ in self.map(action) == true ? .success : .commandFailed }','{
 r('guard son?.play() == true else { return false }','let parti = son?.play() == true; NSLog("MFDLOG jouer parti=%d joue=%d app=%d", parti ? 1 : 0, joue ? 1 : 0, UIApplication.shared.applicationState.rawValue); guard parti else { return false }')
 r('catch { OBDManager.shared.onLog?','catch { NSLog("MFDLOG refus %@", "\\(error)"); OBDManager.shared.onLog?')
 r('guard let self, self.son != nil, let t','NSLog("MFDLOG interruption %@", "\\(n.userInfo ?? [:])"); guard let self, self.son != nil, let t')
-r('        guard son != nil else { return }\n        let v = Mesures.lire()','        guard son != nil else { return }\n        NSLog("MFDLOG publie joue=%d", joue ? 1 : 0)\n        let v = Mesures.lire()')
+r('        guard son != nil else { return }\n        if OBDManager','        guard son != nil else { return }\n        NSLog("MFDLOG publie joue=%d", joue ? 1 : 0)\n        if OBDManager')
+r('    func reprendre() {\n','    func reprendre() {\n        NSLog("MFDLOG reprendre? a=%d voulu=%d app=%d sortie=%@", aReprendre ? 1 : 0, UserDefaults.standard.bool(forKey: Self.cle) ? 1 : 0, UIApplication.shared.applicationState.rawValue, AVAudioSession.sharedInstance().currentRoute.outputs.map { $0.portType.rawValue }.joined(separator: ","))\n')
+r('    private func veille() { ','    private func veille() { NSLog("MFDLOG veille"); ')
 open(p,'w',encoding='utf-8').write(s)
 P
 ( cd carplay && xcodegen >/dev/null && xcodebuild -project MFD.xcodeproj -target MFD -configuration Debug -sdk iphonesimulator SYMROOT="$PWD/build" CODE_SIGN_IDENTITY=- ARCHS=arm64 "${D[@]}" build > /tmp/build.txt 2>&1

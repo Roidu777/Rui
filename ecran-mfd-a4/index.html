@@ -1548,9 +1548,11 @@ function silence(){
   new Uint8Array(b,44).fill(128);
   return new Blob([b],{type:'audio/wav'});
 }
+// App iPhone : c'est elle qui joue le son, publie les valeurs et reprend l'affichage au trajet suivant (Ecoute.swift). La page suit.
+function carApp(){ car.on=true; car.snd={paused:true, play:async()=>bridge('ecoute:jouer')}; carTick(); carUi(); }
 async function carStart(){                    // à appeler pendant un toucher : l'iPhone refuse sinon de jouer un son
   if(car.on) return;
-  if(IOS_APP){ car.on=true; car.snd={paused:true, play:async()=>bridge('ecoute:jouer')}; bridge('ecoute:vue:'+car.view); bridge('ecoute:jouer'); store.set(CAR_KEY,true); carTick(); carUi(); return; }
+  if(IOS_APP){ carApp(); bridge('ecoute:vue:'+car.view); bridge('ecoute:jouer'); return; }
   if(!car.snd){ const a=car.snd=new Audio(URL.createObjectURL(silence())); a.loop=true; a.onplay=a.onpause=()=>carUi(); }
   car.on=true; car.last=''; carTick();
   const say={play:()=>car.snd.play().catch(()=>{}), pause:()=>car.snd.pause(), nexttrack:()=>carView(1), previoustrack:()=>carView(-1)};
@@ -1576,11 +1578,10 @@ $('bCar').onclick=()=>{ car.on?carStop():carStart(); };
 $('bCarView').onclick=()=>carView(1);
 if((IOS_APP || IPHONE && !NATIVE) && 'mediaSession' in navigator){
   $('carCard').hidden=false; carUi();
-  // Déjà utilisé : l'affichage reprend tout seul dans l'app. Dans un navigateur, il faut un toucher : celui qui connecte l'adaptateur,
-  // ou le suivant. Jamais en mode démo : la page rouverte à la maison couperait la musique.
-  const again=()=>{ if(!car.on && !CARPLAY && store.get(CAR_KEY,false)) carStart(); };
-  if(IOS_APP) setTimeout(again,1500);
-  else addEventListener('click',e=>{ const t=e.target; if(!t.closest('#carCard') && (link!=='demo' || t.closest('#bObd,#cta') || srcEl.contains(t))) again(); },true);
+  // Déjà utilisé : dans un navigateur, l'affichage reprend au toucher qui connecte l'adaptateur, ou au suivant.
+  // Jamais en mode démo : la page rouverte à la maison couperait la musique.
+  if(!IOS_APP) addEventListener('click',e=>{ const t=e.target;
+    if(!car.on && !t.closest('#carCard') && (link!=='demo' || t.closest('#bObd,#cta') || srcEl.contains(t)) && store.get(CAR_KEY,false)) carStart(); },true);
 }
 
 // ================================================================ Diagnostic
@@ -1881,7 +1882,7 @@ window.MFD={
     $('autoHelp').textContent=on?'MFD s\'ouvre tout seul quand cet appareil démarre.'
       :'Pour que MFD s\'ouvre tout seul au démarrage : touchez ce bouton, choisissez MFD dans la liste, puis autorisez l\'affichage par-dessus les autres applis.'; },
   log,
-  carPlaying(on,v){ if(car.snd) car.snd.paused=!on; carSet(v); },       // app iPhone : son en marche ou en pause, vue affichée dans la voiture
+  carPlaying(on,v){ if(on && !car.on) carApp(); if(car.snd) car.snd.paused=!on; carSet(v); },       // app iPhone : son en marche ou en pause, vue affichée dans la voiture
   carplay(){ CARPLAY=true; document.body.classList.add('carplay'); resizeGraph(); },
   nextPage(){ const cur=document.querySelector('main.active').id;
     const i=CAR_PAGES.indexOf(cur); showPage(CAR_PAGES[(i+1)%CAR_PAGES.length]); },

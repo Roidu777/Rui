@@ -12,13 +12,14 @@ let sims = all.filter { ($0[kCGWindowOwnerName as String] as? String) == "Simula
     .map { CGRect(dictionaryRepresentation: $0[kCGWindowBounds as String] as! CFDictionary)! }
 guard a.count >= 4, let x = Double(a[2]), let y = Double(a[3]) else { sims.forEach { print("fenêtre", $0) }; exit(0) }
 let car = a[1].hasSuffix("car") || a[1] == "carplay"
+let env = ProcessInfo.processInfo.environment, W = Double(env["CARW"] ?? "") ?? 800, H = Double(env["CARH"] ?? "") ?? 480       // taille de l'écran CarPlay
 guard let w = sims.first(where: { $0.height > 150 && ($0.width > $0.height) == car }) else { print("fenêtre absente", sims); exit(1) }
 // Place de l'écran simulé dans sa fenêtre : depuis macOS 26, celle de CarPlay a un cadre et les barres de titre sont plus hautes.
 let neuf = ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26
 func at(_ x: Double, _ y: Double) -> CGPoint {
     if !car { return CGPoint(x: w.minX + 19 + x * 266 / 393, y: w.minY + (neuf ? 92 : 74) + y * 578 / 852) }
     return neuf ? CGPoint(x: w.minX + 27 + x / 2, y: w.minY + 60 + y / 2)
-                : CGPoint(x: w.minX + x * w.width / 800, y: w.minY + 28 + y * (w.height - 28) / 480)
+                : CGPoint(x: w.minX + x * w.width / W, y: w.minY + 28 + y * (w.height - 28) / H)
 }
 func post(_ t: CGEventType, _ p: CGPoint) {
     CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap); usleep(90_000)

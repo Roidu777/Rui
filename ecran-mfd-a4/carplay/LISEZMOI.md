@@ -35,7 +35,8 @@ met ses valeurs à la place du titre et de la pochette.
 
 Elle lit l'adaptateur elle-même et continue iPhone verrouillé ou dans une autre app. Elle ajoute :
 
-- **« À l'écoute »**, avec le même bouton dans RÉGLAGES ;
+- **« À l'écoute »**, avec le même bouton dans RÉGLAGES. Ensuite, l'affichage reprend tout seul dès que l'app est ouverte dans
+  la voiture et reçoit des données, et il s'arrête quand vous quittez la voiture ;
 - une **carte en direct** (huile, eau, boost) sur l'écran verrouillé et, à partir d'iOS 26, sur le **tableau de bord CarPlay**.
   Elle apparaît toute seule quand les données arrivent et que l'app est ouverte. La musique et la radio continuent. iOS ne
   la redessine que toutes les quelques secondes : parfait pour les températures, pas pour suivre le boost. La première fois,

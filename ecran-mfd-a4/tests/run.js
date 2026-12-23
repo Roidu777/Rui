@@ -591,7 +591,7 @@ test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaiso
   await waitStatus(p, /DÉMO/, 2000);
   await page(p, 'p-diag'); await p.click('#bDtcRead');
   assert((await dialog(p)).includes('page web'), 'message diagnostic iPhone'); await p.click('#dlgOk');
-  // Seuils d'alerte transmis à l'app (carte en direct), écran de la voiture repris tout seul au lancement suivant.
+  // Seuils d'alerte transmis à l'app (carte en direct), écran de la voiture.
   const seuils = () => p.evaluate(() => __sim.msgs.filter(m => /^seuils:/.test(m)).pop());
   assert(await seuils() === 'seuils:{"water":[110,118],"oil":[125,135],"iat":[60,70]}', 'seuils au démarrage : ' + await seuils());
   await page(p, 'p-set'); await p.fill('#th-oil-0', '120'); await p.keyboard.press('Tab');
@@ -600,9 +600,13 @@ test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaiso
   await p.click('#bCarView'); assert(await p.evaluate(() => __sim.vue) === 1, 'vue choisie sur l\'iPhone non transmise à l\'app');
   await p.evaluate(() => MFD.carPlaying(false, 2));                       // boutons de la voiture : l'app change de vue et met en pause
   assert(await p.textContent('#bCarView') === 'VUE : TOUT' && /En pause/.test(await p.textContent('#carMsg')), 'vue ou pause choisie dans la voiture : ' + await p.textContent('#carMsg'));
-  await p.reload(); await until(p, () => car.on && !car.snd.paused, 'reprise au lancement de l\'app', 4000);
-  await p.reload(); await p.evaluate(() => MFD.carplay()); await p.waitForTimeout(2000);
-  assert(await p.evaluate(() => !car.on), 'deuxième son lancé par l\'écran CarPlay de l\'app');
+  // Au lancement suivant, c'est l'app qui reprend l'affichage, en voiture seulement : la page ne lance rien et suit ce que dit l'app.
+  await p.reload(); await p.evaluate(v => window.MFD.set(v), values); await page(p, 'p-set'); await p.waitForTimeout(1500);
+  assert(await p.evaluate(() => !car.on && !__sim.msgs.includes('ecoute:jouer')), 'affichage relancé par la page');
+  await p.evaluate(() => MFD.carPlaying(true, 1));
+  assert(/^ARRÊTER/.test(await p.textContent('#bCar')) && await p.textContent('#bCarView') === 'VUE : TEMPÉRATURES' && /verrouiller/.test(await p.textContent('#carMsg')),
+    'reprise par l\'app non montrée : ' + await p.textContent('#carMsg'));
+  await p.click('#bCar'); assert(await p.evaluate(() => !car.on && __sim.msgs.includes('ecoute:stop')), 'arrêt non transmis à l\'app');
   return p;
 });
 

@@ -16,6 +16,8 @@ final class Ecoute {
     private var son: AVAudioPlayer?
     private var minuteur: Timer?
     private var branches = false              // boutons de la voiture reliés à l'app
+    private var aReprendre = true             // rien joué depuis l'ouverture de l'app, ou depuis qu'on a quitté la voiture : voir reprendre()
+    private var direct = Date()               // dernier moment où la voiture répondait
     private var dernier: (Valeurs, Int, Bool)?
 
     // MARK: Son muet et boutons
@@ -24,7 +26,19 @@ final class Ecoute {
     /// iOS ouvre alors l'app en arrière-plan, iPhone verrouillé dans la poche.
     func preparer() { if UserDefaults.standard.bool(forKey: Self.cle) { boutons(true) } }
 
+    /// Appelé régulièrement quand la voiture répond : l'affichage reprend s'il était en marche au trajet précédent. Seulement app
+    /// ouverte et iPhone relié à la voiture : ailleurs, ou en arrière-plan, il couperait la musique sans qu'on ait rien demandé.
+    func reprendre() {
+        guard aReprendre, UserDefaults.standard.bool(forKey: Self.cle), UIApplication.shared.applicationState == .active,
+              Self.enVoiture(AVAudioSession.sharedInstance().currentRoute) else { return }
+        jouer()
+    }
+
+    /// Pour la page qui vient de se charger.
+    func annoncer() { if son != nil { surEtat?(joue, vue) } }
+
     @discardableResult func jouer() -> Bool {
+        aReprendre = false; direct = Date()
         do {
             if son == nil { son = try AVAudioPlayer(data: Self.silence()); son?.numberOfLoops = -1 }
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
@@ -43,13 +57,19 @@ final class Ecoute {
     func arreter() { UserDefaults.standard.removeObject(forKey: Self.cle); boutons(false); couper() }
 
     /// Efface l'écran de la voiture, par exemple quand l'app se ferme.
-    func couper() {
+    func couper(rendre: Bool = true) {
         minuteur?.invalidate(); minuteur = nil; dernier = nil
         son?.stop(); son = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         MPNowPlayingInfoCenter.default().playbackState = .stopped
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        try? AVAudioSession.sharedInstance().setActive(false, options: rendre ? .notifyOthersOnDeactivation : [])
     }
+
+    /// Voiture quittée, ou muette depuis 10 minutes : inutile de garder l'iPhone éveillé. L'affichage reprendra au trajet suivant.
+    /// La musique interrompue n'est pas prévenue : elle repartirait sur le haut-parleur de l'iPhone.
+    private func veille() { couper(rendre: false); aReprendre = true; surEtat?(false, vue) }
+
+    private static func enVoiture(_ sortie: AVAudioSessionRouteDescription?) -> Bool { sortie?.outputs.contains { $0.portType == .carAudio } ?? false }
 
     /// Boutons de l'écran de la voiture et du volant : lecture, pause, suivant et précédent (changent de vue).
     /// Rendus à la musique dès que l'affichage est arrêté.
@@ -77,6 +97,13 @@ final class Ecoute {
             let o = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
             if t == AVAudioSession.InterruptionType.ended.rawValue, o.contains(.shouldResume) { self.jouer() }
         }
+        // Contact coupé, câble débranché : l'écran de la voiture n'est plus là.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] n in
+            guard let self, self.son != nil, n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue,
+                  Self.enVoiture(n.userInfo?[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription),
+                  !Self.enVoiture(AVAudioSession.sharedInstance().currentRoute) else { return }
+            self.veille()
+        }
     }
 
     /// Une minute de silence (WAV mono, 8 bits, 8 kHz), jouée en boucle.
@@ -94,6 +121,7 @@ final class Ecoute {
 
     private func publier() {
         guard son != nil else { return }
+        if OBDManager.shared.state == .live { direct = Date() } else if Date().timeIntervalSince(direct) > 600 { veille(); return }
         let v = Mesures.lire(), avant = dernier
         if let a = avant, a == (v, vue, joue) { return }
         dernier = (v, vue, joue)
