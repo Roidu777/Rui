@@ -48,6 +48,9 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
 
         if !carPlay {
             OBDManager.shared.onLog = { [weak self] m in self?.js("MFD.log(\(Self.json(m)))") }
+            OBDManager.shared.onScan = { [weak self] on, why in
+                self?.js("MFD.scan(\(on)\(why.map { "," + Self.json($0) } ?? ""))")
+            }
             OBDManager.shared.onDevicesFound = { [weak self] list in self?.chooseDevice(list) }
         }
 

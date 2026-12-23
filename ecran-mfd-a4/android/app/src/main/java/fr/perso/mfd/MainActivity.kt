@@ -10,12 +10,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.View
 import android.view.WindowInsets
@@ -34,14 +37,17 @@ import java.util.Locale
  * l'app lui fournit seulement la liaison (Bluetooth LE, Bluetooth classique ou Wi-Fi) via l'objet « MFDAndroid ».
  *
  * Page → app : MFDAndroid.postMessage("ready" | "connect" | "connectWifi" | "disconnect" | "reconnect" | "tx:<commande>"
- *              | "share:<rapport>" | "say:<annonce vocale>")
- * App → page : MFD.connecting(), MFD.linkUp(nom), MFD.linkDown(raison), MFD.rx(octets reçus), MFD.log(message)
+ *              | "share:<rapport>" | "say:<annonce vocale>" | "autostart")
+ * App → page : MFD.scan(en cours, raison), MFD.connecting(), MFD.linkUp(nom), MFD.linkDown(raison), MFD.rx(octets reçus),
+ *              MFD.autoStart(possible), MFD.log(message)
  */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private val main = Handler(Looper.getMainLooper())
     private var ready = false              // la page a fini de démarrer (window.MFD existe)
     private var afterPermission: (() -> Unit)? = null
+    private var byUser = false             // autorisation demandée après un appui sur « connecter », pas au lancement
+    private var blocked = false            // autorisation refusée pour de bon : Android ne redemandera plus
     private var tts: TextToSpeech? = null
 
     /** Bluetooth activé après le lancement (démarrage du boîtier) ou coupé puis remis : la liaison suit. */
@@ -59,6 +65,8 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // Version d'essai seulement (jamais dans l'APK livré) : la page peut être pilotée par les tests automatiques.
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) WebView.setWebContentsDebuggingEnabled(true)
         web = WebView(this)
         web.setBackgroundColor(Color.BLACK)
         web.settings.javaScriptEnabled = true
@@ -87,11 +95,18 @@ class MainActivity : Activity() {
         OBD.onLink = { up, info -> js(if (up) "MFD.linkUp(${JSONObject.quote(info)})" else "MFD.linkDown(${JSONObject.quote(info)})") }
         OBD.onConnecting = { js("MFD.connecting()") }
         OBD.onLog = { m -> js("MFD.log(${JSONObject.quote(m)})") }
+        OBD.onScan = { on, why -> js("MFD.scan($on${if (why == null) "" else "," + JSONObject.quote(why)})") }
         OBD.onDevices = { list -> chooseDevice(list) }
 
         registerReceiver(bluetoothState, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED))
-        // Au lancement : demande les autorisations Bluetooth puis se reconnecte au dernier adaptateur.
-        withPermissions { OBD.autoConnect() }
+        // Au lancement : demande les autorisations Bluetooth (inutiles en Wi-Fi) puis se reconnecte au dernier adaptateur.
+        if (OBD.usesWifi) OBD.autoConnect() else withPermissions(false) { OBD.autoConnect() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (ready) sendAutoStart()                 // retour des paramètres Android : réglage peut-être changé
+        if (blocked && missingPermissions().isEmpty()) { blocked = false; search() }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -100,7 +115,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        OBD.onData = null; OBD.onLink = null; OBD.onConnecting = null; OBD.onLog = null; OBD.onDevices = null
+        OBD.onData = null; OBD.onLink = null; OBD.onConnecting = null; OBD.onLog = null; OBD.onScan = null; OBD.onDevices = null
         unregisterReceiver(bluetoothState)
         if (isFinishing) OBD.disconnect(false)   // app fermée : libère l'adaptateur (il reste mémorisé)
         tts?.shutdown(); tts = null
@@ -126,16 +141,51 @@ class MainActivity : Activity() {
                         ready = true
                         if (OBD.isUp) js("MFD.linkUp(${JSONObject.quote(OBD.name)})")
                         else if (OBD.isConnecting) js("MFD.connecting()")
+                        sendAutoStart()
                     }
-                    m == "connect" -> withPermissions { OBD.startScan() }
+                    m == "connect" -> search()
                     m == "connectWifi" -> OBD.connectWifi()
                     m == "disconnect" -> OBD.disconnect(true)
                     m == "reconnect" -> OBD.reconnect()
                     m.startsWith("share:") -> share(m.substring(6))
                     m.startsWith("say:") -> say(m.substring(4))
+                    m == "autostart" -> open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- Recherche d'un adaptateur
+
+    /** Bouton « connecter » : autorisations, Bluetooth allumé (Android le propose), puis recherche. */
+    private fun search() = withPermissions(true) {
+        when (OBD.bluetoothOn) {
+            true -> OBD.startScan()
+            false -> try { @Suppress("DEPRECATION") startActivityForResult(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE), 2) }
+                     catch (e: Exception) { notFound(BT_OFF) }
+            null -> notFound("Cet appareil n'a pas de Bluetooth utilisable.\n\nAvec un adaptateur OBD Wi-Fi : rejoignez son Wi-Fi " +
+                "dans les paramètres Android, puis RÉGLAGES → CONNEXION WI-FI.")
+        }
+    }
+
+    @Deprecated("Réponse à la demande d'allumer le Bluetooth")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(code, result, data)
+        if (code == 2) { if (result == RESULT_OK) OBD.startScan() else notFound(BT_OFF) }
+    }
+
+    private fun notFound(why: String) { OBD.onScan?.invoke(false, why) }
+
+    // ---------------------------------------------------------------- Ouverture au démarrage du boîtier
+
+    /** Android 10 et plus : une app ne s'ouvre toute seule que si elle peut s'afficher par-dessus les autres. */
+    private fun sendAutoStart() = js("MFD.autoStart(${Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(this)})")
+
+    /** Page des paramètres Android qui concerne MFD (la page demandée, sinon la fiche de l'app). */
+    private fun open(page: String) {
+        for (p in listOf(page, Settings.ACTION_APPLICATION_DETAILS_SETTINGS))
+            try { startActivity(Intent(p, Uri.parse("package:$packageName"))); return } catch (_: Exception) {}
     }
 
     /** Envoi du rapport technique par e-mail, messagerie… */
@@ -177,21 +227,24 @@ class MainActivity : Activity() {
 
     private fun missingPermissions() = neededPermissions().filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
 
-    private fun withPermissions(action: () -> Unit) {
+    /** user : demandé par un appui sur « connecter » ; un refus est alors expliqué à l'écran, pas seulement dans le journal. */
+    private fun withPermissions(user: Boolean, action: () -> Unit) {
         val missing = missingPermissions()
         if (missing.isEmpty()) { action(); return }
-        afterPermission = action
+        if (user && blocked) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS); return }
+        afterPermission = action; byUser = user
         requestPermissions(missing.toTypedArray(), 1)
     }
 
     override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(code, perms, results)
         val action = afterPermission; afterPermission = null
-        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) action?.invoke()
-        else {
-            val m = "Autorisation Bluetooth refusée : autorisez « Appareils à proximité » pour MFD dans les paramètres Android."
-            main.postDelayed({ js("MFD.log(${JSONObject.quote(m)})") }, 500)
-        }
+        if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) { action?.invoke(); return }
+        blocked = results.isNotEmpty() && missingPermissions().any { !shouldShowRequestPermissionRationale(it) }
+        val what = if (Build.VERSION.SDK_INT >= 31) "Appareils à proximité" else "Position"
+        val m = "Autorisation « $what » refusée : sans elle, Android ne laisse pas MFD chercher l'adaptateur." +
+            if (blocked) "\n\nRÉESSAYER ouvre la fiche de l'app : Autorisations → $what → Autoriser." else ""
+        if (byUser) notFound(m) else main.postDelayed({ js("MFD.log(${JSONObject.quote(m)})") }, 500)
     }
 
     // ---------------------------------------------------------------- Plein écran
@@ -210,6 +263,8 @@ class MainActivity : Activity() {
         }
     }
 }
+
+private const val BT_OFF = "Le Bluetooth est éteint. Allumez-le dans les paramètres Android, puis réessayez."
 
 /** Lance le tableau de bord au démarrage du boîtier. */
 class BootReceiver : BroadcastReceiver() {

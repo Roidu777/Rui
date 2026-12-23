@@ -29,6 +29,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     var onLog: ((String) -> Void)? { didSet { pendingLogs.forEach { onLog?($0) }; pendingLogs = [] } }
     /// Appelé après la recherche avec la liste des adaptateurs trouvés (l'écran du téléphone affiche un choix).
     var onDevicesFound: (([CBPeripheral]) -> Void)?
+    var onScan: ((Bool, String?) -> Void)?     // recherche en cours / terminée (et pourquoi rien n'a été trouvé)
 
     // MARK: Liaison
     private var central: CBCentralManager!
@@ -38,7 +39,9 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private var candidates: [(rank: Int, n: CBCharacteristic, w: CBCharacteristic)] = []
     private var servicesLeft = 0
     private var notifyReady = false
-    private var scanRequested = false
+    private var scanRequested = false          // recherche demandée avant que le Bluetooth soit prêt
+    private var scanning = false
+    private var scanEnd: DispatchWorkItem?
     private var userStop = true
     private var tcp: NWConnection?
     private var wifiRetry: DispatchWorkItem?
@@ -113,22 +116,39 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     // MARK: - API
 
     func startScan() {
-        scanRequested = true
-        guard central.state == .poweredOn else { log("Bluetooth pas encore prêt…"); return }
+        if scanning { return }
+        scanRequested = false
+        switch central.state {
+        case .poweredOn: break
+        case .poweredOff: onScan?(false, "Le Bluetooth de l'iPhone est désactivé. Activez-le, puis réessayez."); return
+        case .unauthorized: onScan?(false, Self.notAllowed); return
+        default: scanRequested = true; log("Bluetooth pas encore prêt…"); return      // reprise dès qu'il l'est
+        }
         found = []
+        scanning = true
+        onScan?(true, nil)
         log("Recherche d'adaptateurs OBD Bluetooth (5 s)… Contact mis ?")
         central.scanForPeripherals(withServices: nil, options: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            self.central.stopScan()
-            self.scanRequested = false
+        endScan(after: 5)
+    }
+
+    private func endScan(after s: Double) {
+        scanEnd?.cancel()
+        let end = DispatchWorkItem { [weak self] in
+            guard let self = self, self.scanning else { return }
+            self.scanning = false
+            if self.central.state == .poweredOn { self.central.stopScan() }
             let likely = self.found.filter { Self.looksLikeOBD($0.name) }
             let list = likely.isEmpty ? self.found : likely
-            if list.isEmpty {
-                self.log("Aucun adaptateur Bluetooth LE trouvé. Contact mis ? Si le vôtre est en Wi-Fi, utilisez le bouton Wi-Fi.")
-            }
-            self.onDevicesFound?(list)
+            self.onScan?(false, !list.isEmpty ? nil : "Aucun adaptateur OBD trouvé.\n\n• Contact mis, adaptateur bien enfoncé ?\n"
+                + "• Une autre app OBD (Car Scanner…) garde-t-elle l'adaptateur ? Fermez-la.\n• Adaptateur Wi-Fi : RÉGLAGES → CONNEXION WI-FI.")
+            if !list.isEmpty { self.onDevicesFound?(list) }
         }
+        scanEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: end)
     }
+
+    private static let notAllowed = "MFD n'a pas le droit d'utiliser le Bluetooth : Réglages de l'iPhone → MFD → activez Bluetooth."
 
     func connect(_ p: CBPeripheral) {
         disconnect(forget: false)
@@ -187,9 +207,9 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                 openBLE(central.retrievePeripherals(withIdentifiers: [p.identifier]).first ?? p)
             } else { autoConnect() }
         case .unauthorized:
-            log("Autorisez le Bluetooth pour MFD dans Réglages iOS → MFD.")
+            if scanRequested { startScan() } else { log(Self.notAllowed) }
         case .poweredOff:
-            log("Le Bluetooth de l'iPhone est désactivé.")
+            if scanRequested { startScan() } else { log("Le Bluetooth de l'iPhone est désactivé.") }
             if peripheral != nil { newGen(); writeChar = nil; notifyReady = false; setState(.lost) }
         default: break
         }
@@ -217,6 +237,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                         advertisementData: [String: Any], rssi: NSNumber) {
         guard p.name != nil, !found.contains(where: { $0.identifier == p.identifier }) else { return }
         found.append(p)
+        if scanning, Self.looksLikeOBD(p.name) { endScan(after: 1.2) }      // il est là : inutile d'attendre les 5 secondes
     }
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {

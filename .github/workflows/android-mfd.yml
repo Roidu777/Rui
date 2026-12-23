@@ -2,7 +2,7 @@ name: Build Android MFD
 on:
   push:
     branches: [claude/sweet-dirac-a311rs]
-    paths: ['ecran-mfd-a4/index.html', 'ecran-mfd-a4/android/**', '.github/workflows/android-mfd.yml']
+    paths: ['ecran-mfd-a4/index.html', 'ecran-mfd-a4/android/**', 'ecran-mfd-a4/tests/android/**', 'ecran-mfd-a4/tests/simulateur.js', '.github/workflows/android-mfd.yml']
   workflow_dispatch:
 
 jobs:
@@ -14,10 +14,55 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
-      - name: Compiler l'APK
+      - name: Compiler l'APK (et la version d'essai)
         working-directory: ecran-mfd-a4/android
-        run: gradle assembleRelease --no-daemon
+        run: gradle assembleRelease assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: MFD-apk
           path: ecran-mfd-a4/android/app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MFD-essai
+          path: ecran-mfd-a4/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  # L'app installée dans un vrai Android (émulateur), reliée à un faux adaptateur OBD Wi-Fi.
+  essai:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 24, ecran: '7in WSVGA (Tablet)' }     # Android 7 : composant web trop ancien, un message doit le dire
+          - { api: 29, ecran: '7in WSVGA (Tablet)' }     # Android 10 : tablette 1024×600, composant web de 2019
+          - { api: 34, ecran: 'pixel_6' }                # Android 14 : téléphone récent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { pattern: MFD-*, path: apk, merge-multiple: true }
+      - name: Démarrer Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo ip addr add 192.168.0.10/32 dev lo            # adresse de l'adaptateur Wi-Fi, servie par le simulateur
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          IMAGE="system-images;android-${{ matrix.api }};default;x86_64"
+          (yes || true) | sdkmanager --install platform-tools emulator "$IMAGE" > /dev/null
+          echo no | avdmanager create avd --force -n essai -k "$IMAGE" -d '${{ matrix.ecran }}'
+          nohup emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -gpu swiftshader_indirect > emulateur.log 2>&1 &
+          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -40 emulateur.log; exit 1; }
+          sleep 8
+      - name: Essayer l'app
+        run: node ecran-mfd-a4/tests/android/essai.js apk/app-debug.apk apk/app-release.apk captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-android-${{ matrix.api }}
+          path: captures
+          retention-days: 7

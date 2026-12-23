@@ -459,6 +459,25 @@ test('App Android : transport natif, reconnexion automatique, effacement et part
   return p;
 });
 
+test('App Android : recherche visible, rien trouvé → message et nouvel essai, ouverture au démarrage', async () => {
+  const p = await open({ transport: 'android', found: false }), msgs = () => p.evaluate(() => window.__sim.msgs);
+  await p.click('#cta');
+  await until(p, () => /RECHERCHE/.test(document.getElementById('cta').textContent) && /RECHERCHE/.test(document.getElementById('src').textContent), 'recherche visible', 1000);
+  await p.click('#cta');                                       // un second appui ne relance pas une recherche en cours
+  await until(p, () => !document.getElementById('dlg').hidden, 'message « rien trouvé »', 2000);
+  assert((await dialog(p)).startsWith('Aucun adaptateur OBD trouvé.'), 'message : ' + await dialog(p));
+  assert((await msgs()).filter(m => m === 'connect').length === 1, 'recherche lancée deux fois');
+  assert(/CONNECTER/.test(await p.textContent('#cta')) && /DÉMO/.test(await status(p)), 'écran resté sur « recherche »');
+  await sim(p, { found: true }); await p.click('#dlgOk');      // RÉESSAYER
+  await waitStatus(p, /OBD/, 5000); await waitCard(p, 'water', '90');
+  assert(await p.evaluate(() => document.getElementById('bAuto').hidden), 'bouton d\'ouverture au démarrage sans l\'app');
+  await p.evaluate(() => window.MFD.autoStart(false)); await page(p, 'p-set');
+  assert((await p.textContent('#bAuto')).endsWith('NON'), 'ouverture au démarrage : NON');
+  await p.click('#bAuto'); assert((await msgs()).includes('autostart'), 'réglage non demandé à l\'app');
+  await p.evaluate(() => window.MFD.autoStart(true)); assert((await p.textContent('#bAuto')).endsWith('OUI'), 'ouverture au démarrage : OUI');
+  return p;
+});
+
 test('App iPhone : valeurs envoyées par l\'app, contact coupé, perte de liaison', async () => {
   const p = await open({ transport: 'ios' });
   const values = { boost: 0.8, rpm: 3000, water: 95, iat: 30, thr: 50, load: 40, speed: 60, volt: 14.2, oil: null, target: null };

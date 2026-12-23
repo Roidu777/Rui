@@ -3,7 +3,7 @@
 // Il imite aussi les liaisons : Bluetooth du navigateur (Bluefy / Chrome), app Android (MFDAndroid), app iPhone.
 (() => {
   const cfg = Object.assign({
-    transport: 'ble',      // 'ble' | 'android' | 'ios'
+    transport: 'ble',      // 'ble' | 'android' | 'ios' | 'flux' (hors navigateur : essai dans un vrai Android, android/essai.js)
     multi: true,           // le calculateur accepte plusieurs PID par requête
     fastReply: true,       // l'adaptateur accepte le suffixe « 1 » (réponse immédiate)
     ignition: true,        // contact mis
@@ -23,6 +23,7 @@
     known: false,          // le navigateur garde l'autorisation de l'adaptateur (getDevices)
     bluefy: false,         // commande de Bluefy pour garder l'écran allumé (setScreenDimEnabled)
     androidAuto: false,    // app Android : reconnexion automatique au lancement
+    found: true,           // app Android : un adaptateur est trouvé par la recherche
     old: false,            // moteur web ancien : la page doit calculer elle-même ses tailles
     elm: 'ELM327 v1.5',
   }, window.__SIM_CFG || {});
@@ -262,13 +263,20 @@
     window.MFDAndroid = { postMessage(m) {
       if (!m.startsWith('tx:')) sim.msgs.push(m);
       if (m === 'ready') { if (cfg.androidAuto) setTimeout(() => { window.MFD.connecting(); setTimeout(up, 200); }, 50); }
-      else if (m === 'connect') setTimeout(up, 200);
+      else if (m === 'connect') {
+        window.MFD.scan(true);
+        setTimeout(() => {
+          if (!cfg.found) return window.MFD.scan(false, 'Aucun adaptateur OBD trouvé.\n\n• Contact mis ?');
+          window.MFD.scan(false); window.MFD.connecting(); setTimeout(up, 100);
+        }, 400);
+      }
       else if (m === 'disconnect') sim.andUp = false;
       else if (m === 'reconnect') { sim.andUp = false; setTimeout(up, 500); }
       else if (m.startsWith('tx:')) { if (sim.andUp) onWrite(m.slice(3)); }
     } };
     sim.drop = ms => { sim.andUp = false; window.MFD.linkDown('Adaptateur hors de portée : reconnexion automatique…'); setTimeout(up, ms); };
   }
+  if (cfg.transport === 'flux') { sim.input = onWrite; sim.send = async text => sim.out(text); }
   if (cfg.transport === 'ios') {
     window.webkit = { messageHandlers: { mfd: { postMessage(m) { sim.msgs.push(m); } } } };
   }

@@ -13,12 +13,15 @@ import android.bluetooth.BluetoothSocket
 import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -41,6 +44,7 @@ object OBD {
     var onLink: ((Boolean, String) -> Unit)? = null     // liaison ouverte (nom) / perdue (raison)
     var onConnecting: (() -> Unit)? = null
     var onLog: ((String) -> Unit)? = null
+    var onScan: ((Boolean, String?) -> Unit)? = null    // recherche en cours / terminée (et pourquoi rien n'a été trouvé)
     var onDevices: ((List<BluetoothDevice>) -> Unit)? = null
 
     var isUp = false
@@ -69,6 +73,7 @@ object OBD {
     private var session = 0      // change à chaque (re)connexion : ignore ce qui vient d'une ancienne liaison
     private var retries = 0
     private var scanning = false
+    private var scanStop = 0L    // fin prévue de la recherche
     private val found = ArrayList<BluetoothDevice>()
 
     private val SPP = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
@@ -87,6 +92,11 @@ object OBD {
     }
 
     private val prefs get() = ctx.getSharedPreferences("mfd", Context.MODE_PRIVATE)
+
+    /** Le dernier adaptateur utilisé était en Wi-Fi. */
+    val usesWifi get() = prefs.getString("type", null) == "wifi"
+    /** Bluetooth allumé, éteint, ou absent (null). */
+    val bluetoothOn: Boolean? get() = adapter?.isEnabled
 
     // ---------------------------------------------------------------- API
 
@@ -113,8 +123,7 @@ object OBD {
     }
 
     fun startScan() {
-        val a = adapter
-        if (a == null || !a.isEnabled) { log("Activez le Bluetooth du boîtier / de la tablette."); return }
+        val a = adapter ?: return
         if (scanning) return
         scanning = true
         found.clear()
@@ -122,25 +131,53 @@ object OBD {
         val last = prefs.getString("mac", null)
         if (last != null) found.add(a.getRemoteDevice(last))
         a.bondedDevices?.forEach { if (it.address != last && looksLikeOBD(it.name)) found.add(it) }
-        val sc = a.bluetoothLeScanner
         log("Recherche d'adaptateurs OBD (5 s)… Contact mis ?")
-        try { sc?.startScan(scanCb) } catch (e: Exception) { log("Recherche impossible : ${e.message}") }
-        main.postDelayed({
-            scanning = false
-            try { sc?.stopScan(scanCb) } catch (_: Exception) {}
-            val likely = found.filter { looksLikeOBD(it.name) || it.address == last }
-            val list = likely.ifEmpty { found.toList() }
-            if (list.isEmpty()) log("Aucun adaptateur trouvé. Contact mis ? S'il est en Wi-Fi, utilisez le bouton Wi-Fi." +
-                if (Build.VERSION.SDK_INT < 31) " Android 11 et moins : la localisation doit aussi être activée." else "")
-            onDevices?.invoke(list)
-        }, 5000)
+        onScan?.invoke(true, null)
+        // Recherche rapide : par défaut, Android n'écoute qu'une petite partie du temps et peut rater l'adaptateur.
+        val fast = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
+        try { a.bluetoothLeScanner?.startScan(null, fast, scanCb) } catch (e: Exception) { log("Recherche impossible : ${e.message}") }
+        scanStop = SystemClock.uptimeMillis() + 5000
+        main.postAtTime(scanEnd, scanStop)
     }
 
-    private val scanCb = object : ScanCallback() {
+    private val scanEnd: Runnable = Runnable {
+        scanning = false
+        try { adapter?.bluetoothLeScanner?.stopScan(scanCb) } catch (_: Exception) {}
+        val last = prefs.getString("mac", null)
+        val list = found.filter { looksLikeOBD(it.name) || it.address == last }.ifEmpty { found.toList() }
+        if (list.isEmpty()) {
+            val why = StringBuilder("Aucun adaptateur OBD trouvé.\n\n• Contact mis, adaptateur bien enfoncé ?\n" +
+                "• Une autre app OBD, ici ou sur le téléphone, garde-t-elle l'adaptateur ? Fermez-la.\n")
+            if (locationOff()) why.append("• Allumez la localisation de cet appareil : son Android en a besoin pour la recherche.\n")
+            why.append("• Adaptateur Wi-Fi : RÉGLAGES → CONNEXION WI-FI.\n• Ancien Bluetooth : appairez-le d'abord dans les paramètres Android.")
+            onScan?.invoke(false, why.toString())
+        } else {
+            onScan?.invoke(false, null)
+            onDevices?.invoke(list)
+        }
+    }
+
+    /** Android 11 et moins : pas de résultat de recherche Bluetooth quand la localisation est éteinte. */
+    private fun locationOff(): Boolean {
+        if (Build.VERSION.SDK_INT >= 31) return false
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return try { !lm.isProviderEnabled(LocationManager.GPS_PROVIDER) && !lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }
+               catch (_: Exception) { false }
+    }
+
+    private val scanCb: ScanCallback = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) {
             val d = r.device
-            main.post { if (d.name != null && found.none { it.address == d.address }) found.add(d) }
+            main.post {
+                if (!scanning || d.name == null) return@post
+                if (found.none { it.address == d.address }) found.add(d)
+                // Un adaptateur OBD est là : inutile d'attendre les 5 secondes, on laisse juste le temps d'en voir un second.
+                val soon = SystemClock.uptimeMillis() + 1200
+                if (looksLikeOBD(d.name) && soon < scanStop) { scanStop = soon; main.removeCallbacks(scanEnd); main.postAtTime(scanEnd, soon) }
+            }
         }
+
+        override fun onScanFailed(code: Int) { log("Recherche Bluetooth refusée par Android (code $code) : éteignez puis rallumez le Bluetooth.") }
     }
 
     /** type : "ble" / "classic" mémorisé (reconnexion), sinon déduit de l'appareil. */
