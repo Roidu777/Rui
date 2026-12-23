@@ -1,0 +1,26 @@
+# Provisoire : essais sur un écran CarPlay simulé (simulateur d'iPhone d'un Mac de GitHub).
+name: Labo CarPlay
+on:
+  push:
+    branches: [claude/sweet-dirac-a311rs]
+    paths: ['.github/workflows/labo.yml']
+concurrency: { group: labo-carplay, cancel-in-progress: true }
+jobs:
+  labo:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults: { run: { working-directory: ecran-mfd-a4 } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
+      - { name: Étape 1, run: ETAPE=1 bash labo/labo.sh }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-1, path: ecran-mfd-a4/captures1, retention-days: 3 } }
+      - { name: Étape 2, run: bash labo/attendre.sh 2 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-2, path: ecran-mfd-a4/captures2, retention-days: 3 } }
+      - { name: Étape 3, run: bash labo/attendre.sh 3 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-3, path: ecran-mfd-a4/captures3, retention-days: 3 } }
+      - { name: Étape 4, run: bash labo/attendre.sh 4 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-4, path: ecran-mfd-a4/captures4, retention-days: 3 } }
+      - { name: Étape 5, run: bash labo/attendre.sh 5 }
+      - { uses: actions/upload-artifact@v4, if: always(), with: { name: captures-5, path: ecran-mfd-a4/captures5, retention-days: 3 } }
