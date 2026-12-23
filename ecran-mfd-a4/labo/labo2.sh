@@ -1,9 +1,11 @@
 #!/bin/bash
-# labo2.sh <page|app|app2|large> : un essai par Mac, en parallèle. Captures dans captures-<essai>.
+# labo2.sh <page|nav|app|app2|large> : un essai par Mac, en parallèle. Captures dans captures-<essai>.
 E=$1; ETAPE=-$E; . labo/commun.sh
 borne(){ local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@"; }                       # arrêt au bout de s secondes
 nul(){ ps ax | grep '[m]ediaremoted' | grep -i simruntime | awk '{print $1}' | xargs kill -9; sleep 3; }
-icone(){ local p; vue tmp; p=$(./ou "$OUT/tmp.png" "$1") || { echo "pas vu : $1"; return 1; }; set -- $p; ./clic carplay "$1" $(($2-60)); }
+# Touche une icône de l'écran CarPlay, au besoin plusieurs fois : le premier toucher peut ne faire que réveiller la fenêtre.
+icone(){ local p i; for i in 1 2 3; do vue tmp; p=$(./ou "$OUT/tmp.png" "$1") || { [ $i = 1 ] && echo "pas vu : $1"; return 0; }; ./clic carplay ${p% *} $((${p#* }-60)); sleep 4; done; echo "« $1 » ne s'ouvre pas"; }
+doigt(){ local p; tel tmp; p=$(./ou "$OUT/tmp-tel.png" "$1") || { echo "pas vu sur l'iPhone : $1"; return 1; }; ./clic tel $((${p% *}/3)) $((${p#* }/3)); }
 bas(){ local h; vue tmp; h=$(sips -g pixelHeight "$OUT/tmp.png" | awk '/pixelHeight/{print $2}'); ./clic carplay 53 $((h-50)); sleep 2; }
 accueil(){ local i; for i in 1 2 3; do vue tmp; ./ou "$OUT/tmp.png" Calendar >/dev/null && return 0; bas; done; echo "accueil introuvable"; }
 images(){ xcrun simctl spawn "$U" log show --last "$1" --style compact --predicate 'eventMessage CONTAINS[c] "artwork" AND (process CONTAINS[c] "mediaremoted" OR process CONTAINS[c] "webkit" OR process CONTAINS[c] "carplay")' 2>/dev/null \
@@ -13,12 +15,24 @@ defaults write com.apple.CrashReporter DialogType none
 RT=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9-]+' | sort -V | tail -1)
 U=$(xcrun simctl create MFD com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$RT"); echo "$U" > /tmp/udid; heure "$RT"
 xcrun simctl boot "$U"; swiftc -o clic labo/clic.swift; swiftc -o ou labo/ou.swift
-if [ $E != page ]; then
+if [ $E = nav ]; then
+  mkdir -p Nav.app /tmp/web; xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator -o Nav.app/Nav labo/navigateur.swift
+  cat > Nav.app/Info.plist <<'P'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>fr.perso.nav</string><key>CFBundleName</key><string>Nav</string><key>CFBundleExecutable</key><string>Nav</string>
+<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string><key>UILaunchScreen</key><dict/>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoads</key><true/></dict></dict></plist>
+P
+  codesign -s - Nav.app; heure "navigateur construit"
+  { cat labo/page.html; echo "<script>addEventListener('load',()=>setTimeout(()=>{showPage('p-set');document.querySelector('#carCard').scrollIntoView({block:'center'})},1500))</script>"; } > /tmp/web/nav.html
+  (cd /tmp/web && nohup python3 -m http.server 8123 >/dev/null 2>&1 &)
+elif [ $E != page ]; then
   sudo ifconfig lo0 alias 192.168.0.10 255.255.255.255; nohup node labo/adaptateur.js > /tmp/adaptateur.txt 2>&1 &
   cp labo/page.html index.html; bash labo/construire.sh $([ $E = app2 ] && echo sans || echo sans-scene); heure construite
 fi
 borne 400 xcrun simctl bootstatus "$U" -b | tail -1; heure allumé
-[ $E != page ] && xcrun simctl install "$U" carplay/build/Debug-iphonesimulator/MFD.app
+case $E in page) ;; nav) xcrun simctl install "$U" Nav.app ;; *) xcrun simctl install "$U" carplay/build/Debug-iphonesimulator/MFD.app ;; esac
 open -a Simulator --args -CurrentDeviceUDID "$U"; sleep 12
 borne 40 osascript -e 'tell application "Simulator" to activate' -e 'delay 1' -e 'tell application "System Events" to tell process "Simulator" to click menu item "CarPlay" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1'
 sleep 5
@@ -42,6 +56,13 @@ A
 fi
 sleep 8; ranger; mac 0; vue 0; heure "écran CarPlay ouvert"
 case $E in
+nav)
+  xcrun simctl launch "$U" fr.perso.nav; sleep 12; tel 1; doigt "AFFICHER SUR"; sleep 4; tel 2
+  icone "Now Playing"; vue 2; mac 2; sleep 2; vue 3; heure écoute
+  ./clic carplay 665 267; sleep 3; vue 4; ./clic carplay 449 267; sleep 3; vue 5; tel 5; ./clic carplay 449 267; sleep 3; vue 6; heure boutons
+  menu Device Home; sleep 6; vue 7; heure "navigateur quitté"
+  xcrun simctl launch "$U" fr.perso.nav; sleep 6; vue 8; tel 8; heure "navigateur revenu"
+  menu Device Lock; sleep 6; vue 9; heure "iPhone verrouillé" ;;
 page)
   mkdir -p /tmp/web; cp labo/pochette.html /tmp/web/; { echo "<script>localStorage.setItem('mfd.voiture','true')</script>"; cat labo/page.html; } > /tmp/web/index.html
   (cd /tmp/web && nohup python3 -m http.server 8123 >/dev/null 2>&1 &)
@@ -68,4 +89,4 @@ app|app2|large)
     xcrun simctl terminate "$U" fr.perso.mfd; sleep 3; vue 9; ./clic carplay 449 267; sleep 15; vue 91; mac 91; sleep 20; vue 92; heure relancée; fi
   menu Device Home ;;
 esac
-rm -f "$OUT/tmp.png"; ls ~/Library/Logs/DiagnosticReports | grep -iE "mfd|carplay" | head; cp ~/Library/Logs/DiagnosticReports/MFD*.ips "$OUT"/ 2>/dev/null; heure fini
+rm -f "$OUT/tmp.png" "$OUT/tmp-tel.png"; ls ~/Library/Logs/DiagnosticReports | grep -iE "mfd|carplay" | head; cp ~/Library/Logs/DiagnosticReports/MFD*.ips "$OUT"/ 2>/dev/null; heure fini
