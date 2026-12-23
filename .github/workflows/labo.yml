@@ -4,14 +4,14 @@ on:
   push:
     branches: [claude/sweet-dirac-a311rs]
     paths: ['ecran-mfd-a4/labo/relance.txt']
-concurrency: { group: labo-carplay-26c, cancel-in-progress: true }
+concurrency: { group: labo-carplay-26d, cancel-in-progress: true }
 jobs:
   labo:
     strategy:
       fail-fast: false
       matrix:
-        essai: [page]
-        mac: [macos-26, macos-15]
+        essai: [app, app2]
+        mac: [macos-15]
     name: ${{ matrix.essai }}-${{ matrix.mac }}
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 30

@@ -27,7 +27,9 @@ let p = at(x, y)
 post(.mouseMoved, p); post(.leftMouseDown, p)
 if a[1].hasPrefix("glisse"), a.count >= 6, let x2 = Double(a[4]), let y2 = Double(a[5]) {
     let q = at(x2, y2)
-    for i in 1...10 { post(.leftMouseDragged, CGPoint(x: p.x + (q.x - p.x) * Double(i) / 10, y: p.y + (q.y - p.y) * Double(i) / 10)) }
+    for i in 1...8 {        // vite, comme un doigt qui balaie
+        CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: CGPoint(x: p.x + (q.x - p.x) * Double(i) / 8, y: p.y + (q.y - p.y) * Double(i) / 8), mouseButton: .left)?.post(tap: .cghidEventTap); usleep(16_000)
+    }
     post(.leftMouseUp, q)
 } else { post(.leftMouseUp, p) }
 print("touche", a[1], x, y, "→", p)
