@@ -1,4 +1,6 @@
+#if os(iOS)
 import ActivityKit
+#endif
 import SwiftUI
 
 /// Valeurs montrées hors de la page : carte en direct et écran « À l'écoute » (remplies par MFD/Mesures.swift).
@@ -18,10 +20,12 @@ struct Valeurs: Codable, Hashable {
 
 /// Carte en direct (« activité en direct ») : écran verrouillé de l'iPhone et, à partir d'iOS 26, tableau de bord CarPlay.
 /// Partagée entre l'app, qui la met à jour, et l'extension Carte, qui la dessine.
+#if os(iOS)
 @available(iOS 16.1, *)
 struct MFDAttributes: ActivityAttributes {
     typealias ContentState = Valeurs
 }
+#endif
 
 /// Couleurs du thème vert de la page.
 enum Teinte {

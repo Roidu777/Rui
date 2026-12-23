@@ -10,8 +10,7 @@ enum Mesures {
     }
     private static let froid: [String: Double] = ["water": 70, "oil": 70]
 
-    static func lire() -> Valeurs {
-        let obd = OBDManager.shared
+    static func lire(_ obd: OBDManager = .shared) -> Valeurs {
         var e = Valeurs()
         switch obd.state {
         case .live: break

@@ -4,10 +4,10 @@ on:
   push:
     branches: [claude/sweet-dirac-a311rs]
     paths: ['ecran-mfd-a4/labo/relance.txt']
-concurrency: { group: labo-carplay, cancel-in-progress: true }
+concurrency: { group: labo-carplay-26, cancel-in-progress: true }
 jobs:
   labo:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 150
     defaults: { run: { working-directory: ecran-mfd-a4 } }
     steps:
