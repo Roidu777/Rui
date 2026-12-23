@@ -9,32 +9,36 @@ const only = s => css('header,nav,main,#cta,#wm,#alert,#shift{display:none!impor
 const before = js => src.replace('<script>', `<script>${js}</script><script>`);
 const plain = (style, body) => `<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#020604;color:#3dff9a;font-family:monospace;${style}">${body}</body>`;
 const sizes = (a, b, pas, txt) => { let s = ''; for (let i = a; i <= b; i += pas) s += `<span style="font-size:${i}px">${txt} </span>`; return s; };
+const still = src.replace(/<script>[\s\S]*<\/script>/, '');          // page sans programme
+const VP = '<meta name="viewport" content="width=device-width, initial-scale=1">';
+const TXT = 'MULTI FUNCTION DISPLAY 14.2V 01:12<p>BOOST 1.12 bar<p>TEMP. EAU 90 °C';
+const pg = (style, head = VP, html = '', body = TXT) => `<!DOCTYPE html><html ${html}><head><meta charset="utf-8">${head}<style>body{margin:0;background:#020604;color:#3dff9a;font:20px monospace;${style}}</style></head><body>${body}</body></html>`;
 const V = {
-  'telle quelle': src,
-  'sans filigrane DÉMO': css('#wm{display:none!important}'),
-  'sans en-tête': css('header{display:none!important}'),
-  'sans onglets': css('nav{display:none!important}'),
-  'sans bouton connecter': css('#cta{display:none!important}'),
-  'sans cartes': css('main{display:none!important}'),
-  'seulement filigrane': only('body #wm{display:block!important}'),
-  'seulement en-tête': only('body header{display:flex!important}'),
-  'seulement onglets': only('body nav{display:flex!important}'),
-  'seulement bouton connecter': only('body #cta{display:block!important}'),
-  'seulement cartes': only('body main.active{display:grid!important}'),
-  'une seule taille de texte': css('*{font-size:16px!important}'),
-  'chiffres ordinaires': css('*{font-variant-numeric:normal!important}'),
-  'sans gras': css('*{font-weight:normal!important}'),
-  'sans accents ni symboles': src.replace(/<\/head>[\s\S]*?<script>/, m => m.replace(/[^\x00-\x7f]/g, 'x')),
-  'image fixe': before('window.requestAnimationFrame=()=>0;'),
-  'cinq images par seconde': before('window.requestAnimationFrame=f=>setTimeout(()=>f(performance.now()),200);'),
-  'sans programme': src.replace(/<script>[\s\S]*<\/script>/, ''),
-  'symboles': plain('font-size:40px', '▲ ✓ ⚠ • … » « É ° — ● ■ → ◀'),
-  'symbole attention': plain('font-size:40px', '⚠ ⚠ 90'),
-  'très grand texte': plain('', '<div style="font-size:300px">DÉMO</div>'),
-  'très grand texte tourné': plain('', '<div style="font-size:200px;transform:rotate(-10deg);opacity:.1">DÉMO</div>'),
-  'beaucoup de tailles': plain('', sizes(8, 90, 2, 'BOOST 1.12 bar')),
-  'beaucoup de lettres': plain('font-size:18px', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,;:!?%°()/-+ '.repeat(12)),
-  'texte en svg': plain('', '<svg viewBox="0 0 300 260" width="600"><text x="20" y="80" fill="#3dff9a" font-size="40">1.12</text><text x="20" y="140" fill="#3dff9a" font-size="12">DEMANDÉ 1.21</text></svg>'),
+  'page sans programme': still,
+  'sans échelle fixe (viewport)': still.replace(/<meta name="viewport"[^>]*>/, ''),
+  'viewport simple': still.replace(/<meta name="viewport"[^>]*>/, VP),
+  'sans langue': still.replace('<html lang="fr">', '<html>'),
+  'échelle 1,02': still.replace('initial-scale=1', 'initial-scale=1.02'),
+  'échelle 1,25': still.replace('initial-scale=1', 'initial-scale=1.25'),
+  'texte géométrique': still.replace('</head>', '<style>*{text-rendering:geometricPrecision!important}</style></head>'),
+  'texte lisible': still.replace('</head>', '<style>*{text-rendering:optimizeLegibility!important}</style></head>'),
+  'sans fixe': still.replace('</head>', '<style>*,*::before,*::after{position:static!important;transform:none!important}</style></head>'),
+  'sans fond de carte': still.replace('</head>', '<style>*{background:none!important}</style></head>'),
+  'fond opaque partout': still.replace('</head>', '<style>*{background:#020604!important}</style></head>'),
+  'sans opacité': still.replace('</head>', '<style>*{opacity:1!important}</style></head>'),
+  'sans débordement masqué': still.replace('</head>', '<style>*{overflow:visible!important}</style></head>'),
+  'simple, échelle fixe': pg(''),
+  'simple, sans échelle': pg('', ''),
+  'simple, langue fr': pg('', VP, 'lang="fr"'),
+  'simple, espacement': pg('letter-spacing:.15em'),
+  'simple, lueur': pg('text-shadow:0 0 8px #3dff9a'),
+  'simple, calque dessus': pg('', VP + '<style>body::after{content:"";position:fixed;top:0;right:0;bottom:0;left:0;background:rgba(0,0,0,.1);transform:translateZ(0)}</style>'),
+  'simple, trois calques de texte': pg('', VP, '', ['MULTI 14.2V', 'BOOST 1.12', 'EAU 90 °C'].map(x => `<div style="transform:translateZ(0);margin:20px">${x}</div>`).join('')),
+  'simple, dix tailles': pg('', VP, '', sizes(9, 60, 5, 'BOOST 1.12')),
+  'simple, dix tailles décimales': pg('', VP, '', sizes(9.4, 60, 5.3, 'BOOST 1.12')),
+  'simple, taille 12,36': pg('font-size:12.36px'),
+  'simple, gras': pg('font-weight:bold'),
+  'simple, beaucoup de lettres': pg('', VP, '', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,;:!?%°()/-+ '.repeat(12)),
 };
 const names = Object.keys(V);
 http.createServer((q, r) => { const n = names[+q.url.slice(2)]; r.writeHead(n ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); r.end(n ? V[n] : ''); }).listen(8099, '0.0.0.0');
@@ -44,7 +48,7 @@ http.createServer((q, r) => { const n = names[+q.url.slice(2)]; r.writeHead(n ? 
   await sh('settings put secure immersive_mode_confirmations confirmed');
   for (let i = 0; i < names.length; i++) {
     await sh(`am force-stop ${shell[1]}; logcat -c`);
-    await sh(`am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8099/v${i} -p ${shell[1]}`); await sleep(6000);
+    await sh(`am start -W -a android.intent.action.VIEW -d http://10.0.2.2:8099/v${i} -p ${shell[1]}`); await sleep(4500);
     const log = await sh('logcat -d -b main -b crash'), n = (log.match(/Invalid font buffer/g) || []).length, dead = /Fatal signal/.test(log);
     const other = [...new Set((log.match(/(?:E|F) chromium: .*|SkGlyph.*fatal.*/g) || []).filter(x => !/font buffer|filesystem_posix/.test(x)).map(x => x.slice(0, 150)))].slice(0, 2);
     console.log(`${dead ? '✗ PLANTE' : '✓ tient '}  ${names[i]}  (polices refusées : ${n})`, other.join(' | '));
