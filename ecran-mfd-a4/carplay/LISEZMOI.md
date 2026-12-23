@@ -30,7 +30,8 @@ Les données moteur viennent d'un adaptateur OBD-II Bluetooth branché sur la vo
 5. **Installer sur l'iPhone** : branchez l'iPhone au Mac, sélectionnez-le dans Xcode, ▶︎ Run.
 6. **Dans la voiture** :
    - Branchez l'adaptateur OBD (prise sous le volant, à gauche), mettez le contact.
-   - Ouvrez l'app MFD sur l'iPhone → onglet **RÉGLAGES** → **CONNEXION OBD-II** → choisissez l'adaptateur.
+   - Ouvrez l'app MFD sur l'iPhone → onglet **RÉGLAGES** → **CONNEXION BLUETOOTH (ELM327)**. S'il n'y a qu'un adaptateur OBD en
+     vue, la connexion se fait toute seule ; sinon, choisissez le vôtre dans la liste.
    - Connectez l'iPhone en CarPlay (câble USB ou sans fil selon votre MMI) et ouvrez l'icône **MFD** sur l'écran de l'Audi.
 
 ## Adaptateur OBD
@@ -42,7 +43,7 @@ Les données moteur viennent d'un adaptateur OBD-II Bluetooth branché sur la vo
 | Bluetooth « classique » uniquement (2.0, sans LE) | Certains ELM327 anciens | ❌ Impossible sur iPhone (limite d'Apple). Astuce : si l'adaptateur marche déjà avec une app OBD sur iPhone (Car Scanner…), il est en Bluetooth LE et convient. |
 
 Fermez les autres apps OBD avant de vous connecter : l'adaptateur n'accepte qu'une connexion à la fois.
-Connexion : app MFD sur l'iPhone → **RÉGLAGES** → bouton **Bluetooth** (puis choisir l'adaptateur) ou bouton **Wi-Fi**.
+Connexion : app MFD sur l'iPhone → **RÉGLAGES** → bouton **Bluetooth** (choisir l'adaptateur s'il y en a plusieurs) ou bouton **Wi-Fi**.
 Le journal sous les boutons indique où en est la connexion. « MODE DÉMO » coupe la connexion et oublie l'adaptateur.
 
 ## Utilisation sur l'écran de l'Audi

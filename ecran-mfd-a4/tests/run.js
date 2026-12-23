@@ -492,7 +492,12 @@ test('Appareil lent : les effets coûteux sont enlevés tout seuls, pas sur un a
   const slow = await open({ slowFrames: 70 }), p = await open(), light = q => q.evaluate(() => document.body.classList.contains('light'));
   await until(slow, () => document.body.classList.contains('light'), 'affichage allégé', 14000);
   assert(/Appareil lent \(1\d images/.test(await slow.evaluate(() => LOG.join(' '))), 'mode non signalé dans le journal');
-  await connect(slow); await waitCard(slow, 'water', '90'); assert(!slow.errors.length, slow.errors.join(' | '));
+  await slow.evaluate(() => { __sim.cfg.slowFrames = 16; });          // l'appareil n'était lent qu'au démarrage : les effets reviennent
+  await until(slow, () => !document.body.classList.contains('light'), 'retour des effets', 5000);
+  await slow.evaluate(() => { __sim.cfg.slowFrames = 70; });          // toujours lent : allégé pour de bon
+  await until(slow, () => document.body.classList.contains('light'), 'affichage allégé de nouveau', 14000);
+  await connect(slow); await waitCard(slow, 'water', '90'); await slow.waitForTimeout(2500);
+  assert(await light(slow), 'effets revenus sur un appareil toujours lent'); assert(!slow.errors.length, slow.errors.join(' | '));
   const ips = await p.evaluate(() => new Promise(r => { let n = 0, t = performance.now(); (function f() { n++; const d = performance.now() - t; if (d < 1000) requestAnimationFrame(f); else r(n * 1000 / d); })(); }));
   assert(ips < 25 || !await light(p), `affichage allégé sans raison à ${Math.round(ips)} images par seconde`);
   await slow.context().close(); return p;

@@ -38,6 +38,7 @@ Les tests tournent aussi tout seuls sur GitHub à chaque modification de la page
 - Onglet DIAG : codes OBD par calculateur (trames multiples), VIN, scan, effacement confirmé, reprise de la lecture.
 - Rien de coupé, de serré ni hors écran sur les 5 pages, dans 10 tailles d'écran, couché et debout.
 - Moteur web ancien (boîtier Android jamais mis à jour) : même affichage que sur un appareil récent, sinon message clair.
+- Appareil lent : lueurs et lignes de balayage enlevées toutes seules. Clavier d'Android : le champ à remplir reste visible.
 - Alerte de température (bandeau, voix), moteur froid en bleu, thème, témoin de rapport, glissement entre pages.
 - Chronos 0-100 et 80-120 km/h.
 - App Android (la page dialogue avec l'adaptateur à travers l'app, recherche visible, message si rien n'est trouvé) et app

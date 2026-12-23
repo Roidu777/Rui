@@ -670,7 +670,7 @@ function render(t){
   const sh=SHIFT>0 && (link==='live'||link==='native') && fin(S.rpm) && S.rpm>=SHIFT;
   if(sh!==shiftOn){ shiftOn=sh; document.body.classList.toggle('shift',sh); }
 }
-let every=1, nFrame=0, tFrame=0, tFps=0, nFps=0, nSlow=0;
+let every=1, nFrame=0, tFrame=0, tFps=0, nFps=0, nSlow=0, again=true;
 function lighten(why){ if(document.body.classList.contains('light')) return; document.body.classList.add('light'); log(why); }   // sans lueurs ni lignes de balayage
 function frame(t){
   requestAnimationFrame(frame);
@@ -679,7 +679,9 @@ function frame(t){
   if(!tFps || t-tFrame>500){ tFps=t; nFps=nSlow=0; }        // page cachée entre-temps : la mesure recommence
   tFrame=t; nFps++;
   if(t-tFps>=4000){ const ips=nFps*1000/(t-tFps); tFps=t; nFps=0; nSlow=ips<22?nSlow+1:0;
-    if(nSlow===2) lighten('Appareil lent ('+Math.round(ips)+' images par seconde) : affichage allégé, sans lueurs.'); }
+    if(nSlow===2){ lighten('Appareil lent ('+Math.round(ips)+' images par seconde) : affichage allégé, sans lueurs.');
+      // Souvent passager, quand un boîtier vient de démarrer : les effets ont une seconde chance une minute après.
+      if(again){ again=false; setTimeout(()=>{ if(every===1) document.body.classList.remove('light'); tFps=0; },60000); } } }
 }
 const clockEl=$('clock'), voltEl=$('volt');
 setInterval(()=>{

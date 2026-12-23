@@ -51,6 +51,9 @@ Hors données en direct, ou si la voiture cesse de donner une valeur, l'écran a
 - **RÉGLAGES** : connexion, température d'huile (recherche manuelle), seuils d'alerte (bandeau, bip, vibration, **annonce
   vocale** au choix), **thèmes de couleur**, témoin de passage de rapport, plein écran.
 - **Glissez le doigt** à gauche ou à droite pour changer de page. L'écran reste allumé tant que la page est affichée.
+- **Appareil lent** (moins de 22 images par seconde) : l'écran enlève tout seul les lueurs et les lignes de balayage, ce
+  qui rend l'affichage et la lecture OBD plus rapides, puis il les réessaie une fois une minute après. C'est noté dans le
+  journal de l'onglet DIAG.
 - Lecture **par priorité** : boost, papillon et vitesse arrivent ensemble dans une seule réponse, et la valeur de la page
   affichée passe en premier ; les températures, qui changent lentement, sont lues moins souvent.
 - La lecture est **sans danger** : uniquement des demandes de lecture (OBD et « mode 22 »). La session de diagnostic
