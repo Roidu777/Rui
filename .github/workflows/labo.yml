@@ -11,12 +11,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { essai: large, mac: macos-26 }
-          - { essai: large, mac: macos-15 }
-          - { essai: ancien, mac: macos-15 }
-    name: ${{ matrix.essai }}-${{ matrix.mac }}
+          - { nom: a, essais: "navfond nav sonfond safari son", mac: macos-26 }
+          - { nom: b, essais: "sonfond navfond safari nav", mac: macos-15 }
+    name: ${{ matrix.nom }}-${{ matrix.mac }}
     runs-on: ${{ matrix.mac }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: ecran-mfd-a4
@@ -24,11 +23,11 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - name: Essai
-        timeout-minutes: 22
-        run: bash labo/labo4.sh ${{ matrix.essai }}
+        timeout-minutes: 38
+        run: bash labo/labo5.sh ${{ matrix.essais }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captures-${{ matrix.essai }}-${{ matrix.mac }}
-          path: ecran-mfd-a4/captures-${{ matrix.essai }}
+          name: captures-${{ matrix.nom }}-${{ matrix.mac }}
+          path: ecran-mfd-a4/captures-valide
           retention-days: 3

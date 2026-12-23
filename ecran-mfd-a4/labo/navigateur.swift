@@ -5,6 +5,7 @@ import WebKit
 final class Page: UIViewController {
     override func loadView() {
         let c = WKWebViewConfiguration(); c.allowsInlineMediaPlayback = true
+        if Bundle.main.object(forInfoDictionaryKey: "MFDAuto") != nil { c.mediaTypesRequiringUserActionForPlayback = [] }     // essais : son lancé sans toucher
         let w = WKWebView(frame: .zero, configuration: c)
         w.load(URLRequest(url: URL(string: "http://localhost:8123/nav.html")!)); view = w
     }
