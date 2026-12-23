@@ -240,7 +240,7 @@ async function finish() {
   await step('Test complet', async () => {
     await page('p-diag'); await click('bTest');
     const m = await until('résumé', 60000, dlg); await shot('test-complet'); await click('dlgNo');
-    for (const s of ['Huile : 92 °C', 'Boost demandé : disponible', '7 ont répondu, 4 défaut(s)']) assert(m.includes(s), 'résumé : ' + m);
+    for (const s of ['Huile : 92 °C', 'Boost demandé : disponible', '7 ont répondu, 6 défaut(s)']) assert(m.includes(s), 'résumé : ' + m);
   });
   await step('Partage du rapport', async () => {
     await click('bShare'); await until('fenêtre de partage', 15000, behind); await sleep(2500); await shot('partage');
@@ -303,7 +303,7 @@ async function finish() {
     });
     await step('Bluetooth LE : test complet', async () => {
       await page('p-diag'); await click('bTest'); const m = await until('résumé', 90000, dlg); await click('dlgNo'); await page('p-mon');
-      for (const s of ['Huile : 92 °C', 'Boost demandé : disponible', '7 ont répondu, 4 défaut(s)']) assert(m.includes(s), 'résumé : ' + m);
+      for (const s of ['Huile : 92 °C', 'Boost demandé : disponible', '7 ont répondu, 6 défaut(s)']) assert(m.includes(s), 'résumé : ' + m);
       return m.split('\n')[0];
     });
     await step('Bluetooth LE : adaptateur éteint puis rallumé', async () => { adapter(false); await lost(); await sleep(12000); adapter(true); return back(40000); });

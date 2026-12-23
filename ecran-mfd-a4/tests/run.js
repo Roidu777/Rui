@@ -56,7 +56,7 @@ test('Au rythme d\'un vrai adaptateur : connexion, test complet, puis reprise no
   await until(p, () => !document.getElementById('dlg').hidden, 'fin du test complet', 90000);
   const took = (Date.now() - t1) / 1000, t = await dialog(p);
   p.note = `huile affichée après ${ready.toFixed(1)} s, test complet en ${took.toFixed(0)} s`;
-  for (const s of ['Huile : 92 °C (adresse 202F)', 'Boost demandé : disponible', 'moteur / boîte : 5', '7 ont répondu, 4 défaut(s)']) assert(t.includes(s), 'résumé : « ' + s + ' » manquant dans ' + t);
+  for (const s of ['Huile : 92 °C (adresse 202F)', 'Boost demandé : disponible', 'moteur / boîte : 5', '7 ont répondu, 6 défaut(s)']) assert(t.includes(s), 'résumé : « ' + s + ' » manquant dans ' + t);
   assert(ready < 12 && took < 60, 'trop long : ' + p.note);   // la page annonce « environ 1 minute »
   await p.click('#dlgNo'); await page(p, 'p-mon');
   await waitCard(p, 'water', '90'); await waitCard(p, 'load', '92');
@@ -294,6 +294,27 @@ test('Recherche de la température d\'huile : bonne adresse proposée, choix enr
   return p;
 });
 
+// D'après le premier rapport de la vraie voiture : 202F, 39C0 et 39C1 refusées, 11BE répond autre chose qu'une température.
+test('Voiture réelle sans adresse connue : charge moteur affichée, recherche rapide, toutes les adresses dans le rapport', async () => {
+  const did = { '39C0': null, '11BE': [0xFF, 0xF6], '1028': [0x50], '105A': [0x02, 0x9E], '11D4': [0x0D, 0x1B], '11D5': [0x0D, 0xF3], '11C2': [0x11, 0xD4, 0x01] };   // 11D4 = 62 °C, 11D5 = 84 °C
+  for (const multi22 of [true, false]) {
+    const p = await open({ latency: 1, oil: null, target: false, multi22, did, water: 84 }, { width: 393, height: 760 });
+    await connect(p); await p.waitForTimeout(700);
+    assert(await label4(p) === 'CHARGE MOTEUR', '4e case : ' + await label4(p));
+    await page(p, 'p-set'); await p.fill('#oilRef', '60'); const n = (await cmds(p)).length; await p.click('#bOilScan');
+    await until(p, () => /11D4 → 62 °C/.test(document.getElementById('oilResults').textContent), 'bonne adresse proposée', 60000);
+    const q = (await cmds(p)).slice(n), t = await p.textContent('#oilResults');
+    assert(/^.*?11D4 → 62/.test(t.replace(/^[^]*?:/, '')), 'la plus proche de la jauge doit venir en premier : ' + t);
+    assert(!/11D5/.test(t), 'valeur trop loin de la jauge : ' + t);
+    assert(q.some(c => /^22(.{4}){3}1?$/.test(c)) && q.filter(c => c.startsWith('22')).length < (multi22 ? 1500 : 1900), 'questions : ' + q.filter(c => c.startsWith('22')).length);
+    await p.click('#oilResults button:has-text("11D4")'); await page(p, 'p-mon'); await waitCard(p, 'load', '62');
+    const r = await p.evaluate(() => report());
+    for (const x of ['1028=50', '105A=029E', '11D4=0D1B', '11D5=0DF3', '11C2=11D401', '11BE=FFF6', 'jauge d\'huile : 60', multi22 ? '3 par question' : 'session étendue', 'Combiné d\'instruments'])
+      assert(r.includes(x), 'rapport sans « ' + x + ' » : ' + (r.match(/— Adresses Audi[^]*?\n\n/) || [''])[0].slice(0, 600));
+    if (multi22) await p.context().close(); else return p;
+  }
+});
+
 // ------------------------------------------------------------ Diagnostic
 test('DIAG : codes par calculateur, VIN, scan (trames multiples), effacement confirmé, reprise de la lecture', async () => {
   const p = await open();
@@ -308,8 +329,9 @@ test('DIAG : codes par calculateur, VIN, scan (trames multiples), effacement con
   await p.click('#bModScan');
   await until(p, () => /calculateur\(s\) ont répondu/.test(document.getElementById('modList').textContent), 'fin du scan', 20000);
   const m = await p.textContent('#modList');
-  for (const s of ['P0301 00', 'C1006 12', 'court-circuit au plus', 'U1123 00', 'B1234 13', 'circuit ouvert', 'MODULE_713', 'Infodivertissement (MMI) : pas de réponse'])
+  for (const s of ['P0301 00', 'C1006 12', 'court-circuit au plus', 'U1123 00', 'B1234 13', 'circuit ouvert', 'MODULE_713', 'Infodivertissement (MMI) : pas de réponse', '131687', 'appel d\'urgence', '131830'])
     assert(m.includes(s), 'scan : « ' + s + ' » manquant');
+  assert(!/Injecteur|P0202/.test(m), 'numéro interne de la passerelle pris pour un code injecteur');
   await until(p, () => { const c = window.__sim.cmds, l = c.lastIndexOf('ATSH7E0');
     return l > c.lastIndexOf('ATSH710') && c.slice(l).includes('010B110D1'); }, 'lecture en direct reprise après le scan', 5000);
   await p.click('#bDtcClear');
@@ -333,7 +355,7 @@ test('TEST COMPLET : un seul bouton, rapport copié, jamais de numéro VIN dedan
   await until(p, () => /Test terminé/.test(document.getElementById('dlgMsg').textContent) && !document.getElementById('dlg').hidden, 'fin du test', 30000);
   const t = await dialog(p);
   await p.evaluate(() => { delete LIFE.oil; });
-  for (const s of ['Huile : 92 °C (adresse 202F)', 'Boost demandé : disponible', 'moteur / boîte : 5', '7 ont répondu, 4 défaut(s)']) assert(t.includes(s), 'résumé : « ' + s + ' » manquant dans ' + t);
+  for (const s of ['Huile : 92 °C (adresse 202F)', 'Boost demandé : disponible', 'moteur / boîte : 5', '7 ont répondu, 6 défaut(s)']) assert(t.includes(s), 'résumé : « ' + s + ' » manquant dans ' + t);
   await p.click('#dlgOk');
   await until(p, () => /✓ Rapport copié/.test(document.getElementById('repMsg').textContent), 'copie du rapport');
   const r = await p.evaluate(() => navigator.clipboard.readText());
@@ -366,7 +388,7 @@ test('Clone qui garde le filtre du scan, ou sans contrôle de flux : la lecture 
   const p = await open({ stickyFilter: true, flow: false });
   await connect(p); await page(p, 'p-diag'); await p.click('#bModScan');
   await until(p, () => /calculateur\(s\) ont répondu/.test(document.getElementById('modList').textContent), 'fin du scan', 20000);
-  assert((await p.textContent('#modList')).includes('(gateway) (MOD…) : 2 défaut(s), liste incomplète'), 'réponse incomplète non signalée : ' + await p.textContent('#modList'));
+  assert((await p.textContent('#modList')).includes('(gateway) (MOD…) : 4 défaut(s), liste incomplète'), 'réponse incomplète non signalée : ' + await p.textContent('#modList'));
   await waitStatus(p, /OBD/, 15000); await page(p, 'p-mon'); await waitCard(p, 'water', '90', 15000);
   return p;
 });

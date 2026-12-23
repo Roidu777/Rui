@@ -62,5 +62,8 @@ lancées sur un Mac par `.github/workflows/ios-mfd.yml` avant la compilation de 
 ## Limites
 
 Le simulateur reproduit le comportement attendu d'un ELM327 et d'un calculateur Simos 18 ; il ne remplace pas un essai dans
-la voiture. Les réponses réelles de la voiture peuvent être récupérées avec **DIAG → COPIER LE RAPPORT** pour enrichir le
+la voiture. Le premier rapport de la vraie voiture (23 décembre 2026) a montré que son calculateur (8W0907115R) ne se comporte pas comme un
+Simos 18 : il refuse les adresses connues de l'huile et du boost demandé. Un scénario reprend ce cas.
+
+Les réponses réelles de la voiture peuvent être récupérées avec **DIAG → COPIER LE RAPPORT** pour enrichir le
 simulateur.

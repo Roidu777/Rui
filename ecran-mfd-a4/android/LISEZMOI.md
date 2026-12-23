@@ -39,7 +39,7 @@ Mise à jour : installez la nouvelle version par-dessus l'ancienne, les réglage
 ## Ce que fait l'app
 
 L'app affiche la même page que la version web et lui fournit seulement la liaison (Bluetooth LE, Bluetooth classique ou
-Wi-Fi). Toutes les fonctions sont donc identiques sur le téléphone et sur l'écran de l'Audi : boost demandé, huile Simos 18,
+Wi-Fi). Toutes les fonctions sont donc identiques sur le téléphone et sur l'écran de l'Audi : boost demandé, huile,
 chronos 0-100 / 80-120, onglet **DIAG** complet (test complet, codes défaut, scan des calculateurs), thèmes, alertes.
 En plus : **DIAG → PARTAGER** envoie le rapport par e-mail ou messagerie, et l'annonce vocale des alertes utilise la voix
 d'Android (si une voix française est installée).

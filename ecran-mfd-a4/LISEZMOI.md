@@ -53,8 +53,8 @@ Hors données en direct, ou si la voiture cesse de donner une valeur, l'écran a
 
 ## Fonctions
 
-- **MONITEUR** : boost (bar relatif) avec le repère ▲ du boost **demandé** par le calculateur (Simos 18) et le pic,
-  charge moteur ou **température d'huile** (Simos 18 : trouvée automatiquement), eau, papillon, air d'admission, maximums.
+- **MONITEUR** : boost (bar relatif) avec le repère ▲ du boost **demandé** par le calculateur (s'il le donne) et le pic,
+  charge moteur ou **température d'huile** (cherchée automatiquement), eau, papillon, air d'admission, maximums.
   En **bleu** : eau ou huile sous 70 °C, moteur encore froid. Toucher une case ou la jauge remet son maximum à zéro.
 - **GRAPHE** : 30 dernières secondes, valeur actuelle en grand, mini et maxi (boost avec le boost demandé en pointillés,
   régime, papillon, eau, huile, admission).

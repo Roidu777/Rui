@@ -331,7 +331,7 @@
     <p id="oilState"></p>
     <div class="th"><span>Huile sur la jauge Audi (environ)</span><input id="oilRef" type="number" inputmode="numeric" placeholder="ex. 80"><span>°C</span></div>
     <button id="bOilScan">RECHERCHER LA TEMPÉRATURE D'HUILE</button>
-    <p>Lecture seule, sans risque : moteur chaud, au ralenti, à l'arrêt. Dure 1 à 3 minutes.</p>
+    <p>Lecture seule, sans risque : à l'arrêt, moteur au ralenti. Le meilleur moment : la jauge d'huile de l'Audi dépasse 60 °C, mais l'huile est encore plus froide que l'eau. Dure 2 à 4 minutes.</p>
     <div id="oilResults" class="oilres"></div>
     <button id="bOilReset">REVENIR À LA CHARGE MOTEUR</button>
   </div>
@@ -396,7 +396,7 @@ function typing(){
   if(on) requestAnimationFrame(()=>a.scrollIntoView({block:'center'}));
 }
 for(const e of ['resize','focusin','focusout']) addEventListener(e,typing);
-const VERSION='2.2 · 23 décembre 2026';
+const VERSION='2.3 · 23 décembre 2026';
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fin=Number.isFinite;
@@ -498,7 +498,7 @@ function applyCard4(){
   if(!oilCfg && gKey==='oil') selectGraph('boost');
   $('oilState').textContent = !oilCfg && noOil
     ? 'La 4e case affiche la charge moteur, comme demandé. Pour revoir l\'huile : lancez la recherche ou le test complet (onglet DIAG).'
-    : !oilCfg ? 'Pas encore trouvée : la 4e case affiche la charge moteur. Elle est cherchée automatiquement à chaque connexion (adresses Simos 18 connues).'
+    : !oilCfg ? 'Pas encore trouvée : la 4e case affiche la charge moteur. Elle est cherchée automatiquement à chaque connexion (adresses connues).'
     : oilCfg.did==='app' ? 'Lue par l\'application iPhone.'
     : '✓ Affichée dans la 4e case (adresse '+oilCfg.did+(oilCfg.ext?', session de diagnostic étendue':'')+(oilCfg.auto?', trouvée automatiquement':', choisie à la main')+').';
 }
@@ -789,7 +789,7 @@ function isLate(c,raw){
   if(at) return true;                                              // et inversement
   const q=hexBytes(c), s=q[0];
   return !ms.some(b=>b[0]===0x7F ? b[1]===s : b[0]===s+0x40 &&
-    (s===0x01 ? q.slice(1).includes(b[1]) : s===0x22 ? b[1]===q[1]&&b[2]===q[2] : s===0x09||s===0x10||s===0x19 ? b[1]===q[1] : true));
+    (s===0x01 ? q.slice(1).includes(b[1]) : s===0x22 ? q.some((x,i)=>i%2 && x===b[1] && q[i+1]===b[2]) : s===0x09||s===0x10||s===0x19 ? b[1]===q[1] : true));
 }
 // Message d'accueil de l'ELM327 sans l'avoir demandé : il a redémarré (démarrage du moteur…) et a perdu ses réglages.
 function checkReboot(){
@@ -1075,7 +1075,7 @@ const TFORM={ // façons possibles de coder une température
   k10:{nom:'Kelvin÷10', f:b=>b.length>1?(b[0]*256+b[1])/10-273.1:NaN},
   c10:{nom:'÷10−40', f:b=>b.length>1?(b[0]*256+b[1])/10-40:NaN},
 };
-// Session de diagnostic étendue (UDS 10 03) : certaines valeurs Simos ne répondent qu'avec elle.
+// Session de diagnostic étendue (UDS 10 03) : certaines valeurs ne répondent qu'avec elle.
 // Elle ne modifie rien ; le calculateur la referme seul après quelques secondes sans requête.
 async function extSession(){ const r=await cmd('1003',800); lastExt=performance.now(); return !!find(msgs(r),0x50,0x03); }
 // Lecture d'une valeur constructeur : [réponse brute, octets]. Réponse rapide si l'adaptateur la gère ; si la réponse est en
@@ -1102,7 +1102,7 @@ async function obdRefused(e){
   }
 }
 // Adresses connues de la température d'huile (dixièmes de kelvin) :
-// 202F = calculateurs essence Simos 18 (EA888, dont le 2.0 TFSI DMSA), 11BE = autres calculateurs du groupe.
+// 202F = calculateurs essence Simos 18, 11BE = autres calculateurs du groupe. L'A4 de 2021 (calculateur 8W0907115R) refuse 202F, 39C0 et 39C1.
 const OIL_KNOWN=['202F','11BE'];
 function setOil(c,v){ oilCfg=c; noOil=!c; store.set(OIL_KEY,c); store.set('mfd.sansHuile',noOil||null); if(c) put('oil',v); else S.oil=NaN; applyCard4(); buildPlan(); }
 async function autoOil(all){   // all : tout sonder, même si l'adresse est déjà connue (test complet)
@@ -1151,9 +1151,49 @@ async function probeTarget(){
 async function readTarget(){ const b=await readDid('39C1',500); if(b && b.length>=2) put('target',(b[0]*256+b[1])/1000-baro/100); }
 
 // ---------- Recherche manuelle de la température d'huile ----------
-const OIL_GUESS=['202F','11BD','1047','2003','11F5','203A','1040','10AE','15D3','F40C'];
-function* didRanges(){ for(const [a,z] of [[0x1000,0x10FF],[0x1100,0x11FF],[0x2000,0x20FF],[0x1500,0x15FF],[0x2900,0x29FF]])
-  for(let d=a; d<=z; d++) yield d.toString(16).toUpperCase().padStart(4,'0'); }
+// Toutes les adresses qui répondent sont relevées et jointes au rapport : si personne ne reconnaît l'huile sur place, elle peut
+// l'être ensuite à distance, comme le boost demandé.
+const OIL_GUESS=['202F','11BD','11D4','1065','1047','2003','11F5','203A','1040','10AE','15D3','F45C'];
+const RAW22=[];
+function dids(...zones){ const o=[]; for(const [a,z] of zones) for(let d=a;d<=z;d++) o.push(d.toString(16).toUpperCase().padStart(4,'0')); return o; }
+const didAt=(b,i)=>i+1<b.length?hx(b[i])+hx(b[i+1]):'';
+// Réponse à plusieurs adresses : « 62, adresse, données, adresse, données… ». null si le découpage n'est pas sûr.
+function split22(b,list){
+  const out={}; let p=1, left=list;
+  while(p<b.length){
+    const k=left.indexOf(didAt(b,p)); if(k<0) return null;
+    const d=left[k]; left=left.slice(k+1);
+    let q=p+3; while(q<b.length && !left.includes(didAt(b,q))) q++;
+    if(q-p-2>4) return null;
+    out[d]=b.slice(p+2,q); p=q;
+  }
+  return out;
+}
+// Lit une liste d'adresses, trois par question si le calculateur l'accepte (trois fois plus rapide) : {got : adresse → octets, by3}.
+async function sweep(zones,more,ext,step){
+  const got=new Map(), r3=msgs(await cmd('22F187F189F197',1500)), t=find(r3,0x62);
+  if(!r3.length && !msgs(await cmd('22F197',1500)).length) return {got,by3:false,n:0};      // calculateur absent
+  const by3=!!t && !t.cut && ['F189','F197'].every(d=>t.some((x,i)=>didAt(t,i)===d));
+  const quick=by3 && fastReply && !!find(msgs(await cmd('22F187F189F1971',1000)),0x62);      // certains adaptateurs refusent une question aussi longue
+  const all=[...new Set([...zones,...(by3?more:[])])];
+  let hit=false;                    // la question d'avant a reçu des valeurs : la suivante aussi, sans doute
+  for(let i=0,n=by3?3:1;i<all.length && link==='live';i+=n){
+    if(ext && performance.now()-lastExt>2000) await extSession();
+    const g=all.slice(i,i+n); step(i,all.length);
+    let b=null, seul=g.length===1;
+    if(!seul){
+      let r=msgs(await cmd('22'+g.join('')+(quick && !hit?'1':''),500));
+      if(r.some(x=>x.cut || x[0]===0x7F && x[2]===0x78)) r=msgs(await cmd('22'+g.join(''),1500));
+      b=find(r,0x62); const e=nrc(r,0x22); hit=!!b;
+      if(!b && e===0x31) continue;                    // aucune de ces adresses n'existe
+      const o=b && !b.cut && split22(b,g);
+      if(o) for(const d in o) got.set(d,o[d]); else seul=true;
+    }
+    if(seul) for(const d of g){ const x=await readDid(d,300); if(x) got.set(d,x); }
+  }
+  return {got,by3,n:all.length};
+}
+const dump=m=>[...m].map(([d,b])=>d+'='+b.slice(0,8).map(hx).join('')+(b.length>8?'…':'')).join(' ')||'(rien)';
 let liveTimer=null;
 function stopLive(){ if(liveTimer){ clearTimeout(liveTimer); liveTimer=null; } }
 async function scanOil(){
@@ -1170,16 +1210,20 @@ async function scanOil(){
     await cmd('ATSH7E0',1000); await cmd('ATST19',1000);   // calculateur moteur, réponse attendue 100 ms max
     ext=await extSession();
     log(ext?'Session de diagnostic étendue ouverte.':'Session étendue refusée : recherche en session normale.');
-    const list=[...OIL_GUESS, ...[...didRanges()].filter(d=>!OIL_GUESS.includes(d))];
-    let n=0;
-    for(const did of list){
-      if(link!=='live') break;
-      if(ext && performance.now()-lastExt>2000) await extSession();
-      if(++n%25===0) out.textContent=`Recherche… ${n}/${list.length} (laissez le moteur tourner)`;
-      const b=await readDid(did,300); if(!b) continue;
-      for(const k in TFORM){ const v=TFORM[k].f(b);
-        if(v>=lo && v<=hi) found.push({did,f:k,v,d:Math.abs(v-(isNaN(ref)?water:ref))}); }
-    }
+    const t0=new Date(), v0=values();
+    const e=await sweep([...OIL_GUESS,...dids([0x1000,0x11FF],[0x2000,0x20FF],[0x1500,0x15FF],[0x2900,0x29FF])],
+      dids([0x1200,0x14FF],[0x1600,0x17FF],[0x2100,0x23FF]),ext,(i,n)=>{ out.textContent='Recherche… '+Math.round(i/n*100)+' % (laissez le moteur tourner)'; });
+    for(const [did,b] of e.got) for(const k in TFORM){ const v=TFORM[k].f(b);
+      if(v>=lo && v<=hi) found.push({did,f:k,v,d:Math.abs(v-(isNaN(ref)?water:ref))}); }
+    const w=parse01(await cmd('0105',1000))['05']; if(w) DEC['05'](w);
+    RAW22.length=0;
+    RAW22.push('Moteur, session '+(ext?'étendue':'normale')+(e.by3?', 3 par question':'')+', '+t0.toLocaleTimeString('fr-FR')+' à '+new Date().toLocaleTimeString('fr-FR')+' : '+e.got.size+' réponses sur '+e.n,
+      'Au début : '+v0+' · jauge d\'huile : '+(isNaN(ref)?'?':ref)+' · à la fin : eau='+Math.round(S.water), dump(e.got));
+    // Le combiné d'instruments affiche l'huile sur la jauge : il la connaît donc aussi.
+    out.textContent='Recherche… compteur numérique';
+    for(const c of ['ATSH714','ATCRA77E','ATFCSH714','ATFCSD300000','ATFCSM1']) await cmd(c,1000);
+    const c=await sweep(dids([0x2200,0x22FF]),[],false,()=>{});
+    RAW22.push('Combiné d\'instruments : '+c.got.size+' réponses sur '+c.n, dump(c.got));
     return true;
   },'RECHERCHE…','huile');
   if(!done){ out.textContent='Recherche interrompue : relancez-la une fois les données revenues.'; return; }
@@ -1188,10 +1232,10 @@ async function scanOil(){
   log('Recherche terminée : '+found.length+' valeur(s) possible(s).');
   PROBES.push('Recherche huile ('+(isNaN(ref)?'sans référence':'référence '+ref+' °C')+', '+(ext?'session étendue':'session normale')+') : '+
     (top.length?top.map(x=>x.did+'/'+x.f+'='+Math.round(x.v)).join(' '):'rien'));
-  if(!top.length){ out.textContent='Aucune valeur proche trouvée. Moteur bien chaud ? Essayez une autre valeur de référence.'; return; }
-  out.innerHTML='<p>Valeurs en direct (mises à jour toutes les 2 s). Gardez celle qui <b>suit la jauge d\'huile de l\'Audi</b> quand le moteur chauffe, puis touchez-la :</p>';
+  if(!top.length){ out.textContent='Aucune valeur proche trouvée. Envoyez le rapport (onglet DIAG) : tout y est relevé.'; return; }
+  out.innerHTML='<p>Valeurs en direct (mises à jour toutes les 2 s). Gardez celle qui <b>suit la jauge d\'huile de l\'Audi</b> quand le moteur chauffe, puis touchez-la. Aucune ne la suit ? Envoyez le rapport (onglet DIAG) : tout y est relevé.</p>';
   const btns=top.map(x=>{ const b=document.createElement('button');
-    const show=()=>{ b.textContent=`${x.did} → ${Math.round(x.v)} °C  (${TFORM[x.f].nom})`; }; show(); x.show=show;
+    const show=()=>{ b.textContent=`${x.did} → ${Math.round(x.v)} °C  (${TFORM[x.f].nom})`+(Math.abs(x.v-S.water)<=1.5?' · comme l\'eau':''); }; show(); x.show=show;
     b.onclick=()=>{ stopLive(); setOil({did:x.did,f:x.f,ext},x.v); log('Température d\'huile : adresse '+x.did+' enregistrée.');
       out.innerHTML='<p>✓ Enregistré. La 4e case affiche maintenant la température d\'huile.</p>'; };
     out.appendChild(b); return b; });
@@ -1752,13 +1796,20 @@ const MODULES=[
   ['15','Airbags','715','77F'], ['16','Électronique de colonne de direction','70C','776'], ['17','Combiné d\'instruments','714','77E'],
   ['19','Passerelle (gateway)','710','77A'], ['44','Direction assistée','712','77C'], ['5F','Infodivertissement (MMI)','773','7DD'],
 ];
+// Hors moteur et boîte, un numéro qui ressemblerait à un code P n'en est pas un : c'est un numéro interne d'Audi, que les outils
+// d'atelier écrivent en décimal (02 02 67 → 131687). Le lire « P0202 » annoncerait à tort un injecteur.
+const DTC_AUDI={131687:'Module d\'appel d\'urgence : pas de communication'};
+function udsDtc(addr,[a,b,c,st]){
+  if(addr==='01' || addr==='02' || a>=0x40) return {code:dtcName(a,b)+' '+hx(c),st,nom:(DTC_FR[dtcName(a,b)]||DTC_SYS['PCBU'[a>>6]])+(FTB[c]?' : '+FTB[c]:'')};
+  const n=a*65536+b*256+c; return {code:String(n),st,nom:DTC_AUDI[n]||'Numéro interne Audi, à chercher tel quel'};
+}
 const ST_TXT=s=>s===undefined?'état inconnu':[s&1?'actif':'', s&8?'mémorisé':'', s&4?'en attente':'', s&0x80?'voyant':''].filter(Boolean).join(', ')||'ancien';
 const ascii=b=>b?String.fromCharCode(...b.filter(c=>c>31&&c<127)).replace(/\s+/g,' ').trim()+(b.cut?'…':''):'';
 async function scanModules(){
   const out=$('modList'), res=[];
   const show=cur=>{ out.innerHTML=res.map(m=>{
       const n=m.n, head=`<div class="mod ${m.dtcs?(n?'ko':'ok'):''}">${m.addr} ${m.nom}${m.sys?' ('+esc(m.sys)+')':''} : <b>${m.dtcs?(n?n+' défaut(s)'+(m.cut?', liste incomplète':''):'aucun défaut'):m.err}</b></div>`;
-      return head+(m.dtcs||[]).map(d=>`<div class="dtc ${d.st&1?'':'pend'}"><b>${d.code} ${hx(d.ftb)}</b>${DTC_FR[d.code]||DTC_SYS[d.code[0]]}${FTB[d.ftb]?' : '+FTB[d.ftb]:''}<small>${ST_TXT(d.st)}</small></div>`).join('');
+      return head+(m.dtcs||[]).map(d=>`<div class="dtc ${d.st&1?'':'pend'}"><b>${d.code}</b>${d.nom}<small>${ST_TXT(d.st)}</small></div>`).join('');
     }).join('')+(cur?`<p>Lecture : ${cur}…</p>`:''); };
   await cmd('ATAT0',1000); await cmd('ATSTFF',1000);           // attente maximale (~1 s) : certains calculateurs sont lents
   let flow=null;
@@ -1771,14 +1822,14 @@ async function scanModules(){
       if(!flow) log('Réponses longues non gérées par cet adaptateur : la liste des défauts peut être incomplète.'); }
     const r=await cmd('19028D',4000); probe(addr+' 19028D',r);
     const ms=msgs(r), b=find(ms,0x59,0x02), e=nrc(ms,0x19), m={addr,nom}; res.push(m);
-    if(b){ m.dtcs=[]; m.cut=b.cut; for(let p=3;p+2<b.length;p+=4) m.dtcs.push({code:dtcName(b[p],b[p+1]),ftb:b[p+2],st:b[p+3]});
+    if(b){ m.dtcs=[]; m.cut=b.cut; for(let p=3;p+2<b.length;p+=4) m.dtcs.push(udsDtc(addr,b.slice(p,p+4)));
       m.n=Math.floor(((b.cut||b.length)-3)/4); }
     else m.err=e!==null?'refus (code '+hx(e)+')':'pas de réponse';
     if(b||e!==null){ const r2=await cmd('22F197',2000); probe(addr+' 22F197',r2); m.sys=ascii(data22(r2,'F197')); }   // nom du calculateur
   }
   show('');
   const nd=res.reduce((a,m)=>a+(m.n||0),0), nr=res.filter(m=>m.dtcs).length;
-  res.forEach(m=>DIAG_LOG.push('Module '+m.addr+' '+m.nom+(m.sys?' ('+m.sys+')':'')+' : '+(m.dtcs?(m.dtcs.map(d=>d.code+' '+hx(d.ftb)+' ('+ST_TXT(d.st)+')').join(', ')||'aucun défaut')+(m.cut?' (liste incomplète, '+m.n+' en tout)':''):m.err)));
+  res.forEach(m=>DIAG_LOG.push('Module '+m.addr+' '+m.nom+(m.sys?' ('+m.sys+')':'')+' : '+(m.dtcs?(m.dtcs.map(d=>d.code+' ('+ST_TXT(d.st)+')').join(', ')||'aucun défaut')+(m.cut?' (liste incomplète, '+m.n+' en tout)':''):m.err)));
   out.insertAdjacentHTML('afterbegin',`<p>${nr} calculateur(s) ont répondu · ${nd} défaut(s). « pas de réponse » = absent sur cette voiture ou adresse différente.</p>`);
   log('Scan des calculateurs : '+nr+' réponse(s), '+nd+' défaut(s).');
   return {nr,nd};
@@ -1837,6 +1888,7 @@ function report(){
     'Valeurs : '+values(),
     '', '— Sondages —', ...PROBES,
     ...(RAW.length?['', '— Valeurs OBD brutes —', RAW.join(' ')]:[]),
+    ...(RAW22.length?['', '— Adresses Audi (lecture 22) —', ...RAW22]:[]),
     '', '— Diagnostic —', ...(DIAG_LOG.length?DIAG_LOG:['(pas encore lancé)']),
     '', '— Journal —', ...LOG.slice(0,80)].join('\n');
 }

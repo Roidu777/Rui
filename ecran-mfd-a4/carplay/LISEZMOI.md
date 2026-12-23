@@ -101,7 +101,8 @@ Fermez les autres apps OBD avant de vous connecter : l'adaptateur n'accepte qu'u
 
 - L'indicateur affiche **CONNEXION…**, **OBD** (en direct), **CONTACT ?** (contact coupé, reprise automatique) ou
   **LIAISON PERDUE** (reconnexion automatique). Sans données, les valeurs affichent « -- », jamais d'anciens chiffres.
-- **Température d'huile** : trouvée automatiquement sur le calculateur Simos 18 (2.0 TFSI DMSA), en lecture seule.
+- **Température d'huile** : cherchée automatiquement aux adresses connues, en lecture seule. L'A4 de 2021 (calculateur 8W0907115R) ne
+  répond à aucune : l'app affiche alors la charge moteur.
 - L'onglet **DIAG** ne marche que dans la page web (Bluefy) : l'app iPhone fait l'affichage.
 
 ## Ce qui a été essayé

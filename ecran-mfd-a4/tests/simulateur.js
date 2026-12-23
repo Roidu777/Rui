@@ -10,6 +10,8 @@
     oilExtOnly: true,      // température d'huile 202F seulement en session étendue (10 03)
     obdBlockedInExt: false,// le calculateur refuse le mode 01 en session étendue
     target: true,          // boost demandé (22 39C1) disponible
+    multi22: true,         // le calculateur accepte plusieurs adresses par question (service 22)
+    did: {},               // autres adresses du calculateur moteur : { '11D4': [0x0D, 0x1B] }
     water: 90,             // température d'eau (°C)
     oil: 92,               // température d'huile (°C), null = le calculateur ne la donne plus
     accelAt: null,         // secondes : 0 km/h jusque-là, puis +14 km/h par seconde (0-100 en 7,14 s)
@@ -89,16 +91,18 @@
       return out.length > 1 ? out : null;
     }
     if (svc === '22') {
-      const did = req.slice(2, 6), oil = Math.round((c.oil + 273.1) * 10), map = Math.round(c.map * 10);
+      const ids = req.slice(2).match(/.{4}/g) || [], oil = Math.round((c.oil + 273.1) * 10), map = Math.round(c.map * 10);
       const D = {
         '202F': c.oil != null && (!cfg.oilExtOnly || extOn) ? [oil >> 8, oil & 255] : null,
         '2030': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],   // réponse longue (plusieurs trames) au milieu de la recherche d'huile
         'F187': txt('8W0907115T '), 'F189': txt('0003'), 'F197': txt('R4 2.0l TFSI '), 'F190': txt(VIN),
         '39C0': [map >> 8, map & 255], '39C1': cfg.target ? [(map + 100) >> 8, (map + 100) & 255] : null,
-        '200A': [0, 0], '200B': [0xFF, 0x9C], '200C': [0xFE, 0xD4], '200D': [0, 0], '2004': [0x03, 0xE8], '39A2': [0x1F, 0x40],
+        '200A': [0, 0], '200B': [0xFF, 0x9C], '200C': [0xFE, 0xD4], '200D': [0, 0], '2004': [0x03, 0xE8], '39A2': [0x1F, 0x40], ...cfg.did,
       };
-      const d = D[did];
-      return d ? [0x62, parseInt(did.slice(0, 2), 16), parseInt(did.slice(2), 16), ...d] : [0x7F, 0x22, 0x31];
+      if (ids.length > 1 && !cfg.multi22) return [0x7F, 0x22, 0x13];
+      const out = [0x62];
+      for (const i of ids) if (D[i]) out.push(parseInt(i.slice(0, 2), 16), parseInt(i.slice(2), 16), ...D[i]);
+      return out.length > 1 ? out : [0x7F, 0x22, 0x31];
     }
     if (req === '1003') { sim.ext = now; return [0x50, 0x03, 0x00, 0x32, 0x01, 0xF4]; }
     if (req === '1001') { sim.ext = -1e9; return [0x50, 0x01, 0x00, 0x32, 0x01, 0xF4]; }
@@ -119,7 +123,7 @@
     return null;
   }
   const dtc = (s, ftb, st) => [({ P: 0, C: 1, B: 2, U: 3 }[s[0]] << 6) | (parseInt(s[1], 16) << 4) | parseInt(s[2], 16), parseInt(s.slice(3), 16), ftb, st];
-  const MODULES = { '7E1': [], '713': dtc('C1006', 0x12, 0x08), '710': [...dtc('U1123', 0x00, 0x08), ...dtc('B1234', 0x13, 0x09)], '715': [], '714': [], '746': [] };
+  const MODULES = { '7E1': [], '713': dtc('C1006', 0x12, 0x08), '710': [...dtc('U1123', 0x00, 0x08), ...dtc('B1234', 0x13, 0x09), 0x02, 0x02, 0x67, 0x08, 0x02, 0x02, 0xF6, 0x08], '715': [], '714': [], '746': [] };
   function module(hdr, req) {
     const d = MODULES[hdr]; if (!d) return null;
     if (req.startsWith('1902')) return [0x59, 0x02, 0xFF, ...d];
