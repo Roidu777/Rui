@@ -1,0 +1,38 @@
+name: Laboratoire (temporaire)
+on:
+  push:
+    branches: [claude/sweet-dirac-a311rs]
+    paths: ['ecran-mfd-a4/tests/android/labo.js', '.github/workflows/labo.yml']
+jobs:
+  labo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix: { api: [28, 29, 30] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Démarrer Android
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          IMAGE="system-images;android-${{ matrix.api }};default;x86_64"
+          (yes || true) | sdkmanager --install platform-tools emulator "$IMAGE" > /dev/null
+          echo no | avdmanager create avd --force -n essai -k "$IMAGE" -d '7in WSVGA (Tablet)'
+          nohup emulator -avd essai -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -memory 3072 -gpu swiftshader_indirect > emulateur.log 2>&1 &
+          EMU=$!
+          for i in $(seq 1 210); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then break; fi
+            if [ "$i" = 210 ] || ! kill -0 $EMU 2>/dev/null; then tail -60 emulateur.log; exit 1; fi
+            sleep 2
+          done
+          sleep 8
+      - run: node ecran-mfd-a4/tests/android/labo.js captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "captures-labo-${{ matrix.api }}", path: captures, retention-days: 3 }
