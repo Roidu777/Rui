@@ -7,15 +7,27 @@ on:
 concurrency: { group: labo-carplay-26b, cancel-in-progress: true }
 jobs:
   labo:
-    strategy: { fail-fast: false, matrix: { essai: [page, app, large] } }
+    strategy:
+      fail-fast: false
+      matrix:
+        essai: [page, app, large]
     name: ${{ matrix.essai }}
     runs-on: macos-26
     timeout-minutes: 30
-    defaults: { run: { working-directory: ecran-mfd-a4 } }
+    defaults:
+      run:
+        working-directory: ecran-mfd-a4
     steps:
       - uses: actions/checkout@v4
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | grep -vi beta | sort -V | tail -1)"
       - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
         if: matrix.essai != 'page'
-      - { name: Essai, timeout-minutes: 22, run: bash labo/labo2.sh ${{ matrix.essai }} }
-      - { uses: actions/upload-artifact@v4, if: always(), with: { name: "captures-${{ matrix.essai }}", path: "ecran-mfd-a4/captures-${{ matrix.essai }}", retention-days: 3 } }
+      - name: Essai
+        timeout-minutes: 22
+        run: bash labo/labo2.sh ${{ matrix.essai }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-${{ matrix.essai }}
+          path: ecran-mfd-a4/captures-${{ matrix.essai }}
+          retention-days: 3
