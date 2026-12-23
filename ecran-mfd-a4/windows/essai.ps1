@@ -8,7 +8,18 @@ Get-ChildItem "$env:TEMP\MFD-installation" -Recurse -File | ForEach-Object { $s=
 Start-Sleep 25
 Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "fenêtre : $($_.ProcessName) « $($_.MainWindowTitle) »" }
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
-$e=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object System.Drawing.Bitmap $e.Width,$e.Height
-[System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$PWD\captures\ecran.png"); "écran : $($e.Width) x $($e.Height)"
+function Photo($nom){
+  $e=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object System.Drawing.Bitmap $e.Width,$e.Height
+  [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("$PWD\captures\$nom.png")
+}
+Photo 'ecran'
+# Sideloadly rouvert avec le fichier de l'application : le prend-il directement ?
+$side=Get-ChildItem "$env:LOCALAPPDATA\Sideloadly","$env:ProgramFiles\Sideloadly" -Filter sideloadly.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+$ipa=Join-Path (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path 'MFD.ipa'; "$ipa : $((Get-Item $ipa -ErrorAction SilentlyContinue).Length) octets"
+if($side){
+  'fichiers .ipa ouverts par : ' + (Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\.ipa' -ErrorAction SilentlyContinue).'(default)'
+  Get-Process sideloadly -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 2; (New-Object -ComObject Shell.Application).MinimizeAll()
+  Start-Process $side.FullName -ArgumentList "`"$ipa`""; Start-Sleep 20; Photo 'avec-le-fichier'
+}
 if(-not (Get-Service 'Apple Mobile Device Service' -ErrorAction SilentlyContinue)){ 'Le pilote de l''iPhone manque'; exit 1 }
 if(-not (Get-Process sideloadly -ErrorAction SilentlyContinue)){ 'Sideloadly n''est pas ouvert'; exit 1 }

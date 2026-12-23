@@ -39,13 +39,24 @@ function Lance($nom,$exe,$options){
   Dire "  $nom : suivez la fenêtre qui s'ouvre (Suivant, Installer, Terminer)." Yellow
   if($exe -like '*msiexec*'){ Start-Process $exe -ArgumentList ($options -notlike '/q*') -Wait } else { Start-Process $exe -Wait }
 }
+# Sort un fichier de l'installateur d'iTunes, qui est une archive « cab » collée derrière un petit programme.
+function Extrait($exe,$nom){
+  $cab=Join-Path $tmp 'apple.cab'; $b=New-Object byte[] 8MB; $f=[IO.File]::OpenRead($exe); $s=[IO.File]::Create($cab)
+  try{
+    $n=$f.Read($b,0,$b.Length); $i=[Text.Encoding]::GetEncoding(28591).GetString($b,0,$n).IndexOf("MSCF`0`0`0`0",[StringComparison]::Ordinal)
+    if($i -ge 0){ $reste=[long][BitConverter]::ToUInt32($b,$i+8); $f.Position=$i }
+    while($reste -gt 0){ $n=$f.Read($b,0,[int][Math]::Min($reste,$b.Length)); if($n -le 0){ break }; $s.Write($b,0,$n); $reste-=$n }
+  }finally{ $f.Close(); $s.Close() }
+  & "$env:SystemRoot\System32\expand.exe" $cab "-F:$nom" $tmp | Out-Null
+  Join-Path $tmp $nom
+}
 # iTunes (avec le pilote qui permet au PC de voir l'iPhone) et iCloud : partie qui demande les droits d'administrateur.
 function Apple {
   if(-not (Installe 'Apple Mobile Device Support') -or -not (Installe 'iTunes')){
     $exe=Telecharge 'iTunes' 'https://www.apple.com/itunes/download/win64' 'iTunes64Setup.exe' 'Apple Inc'
     if(-not (Installe 'iTunes')){ Lance 'iTunes' $exe '/qn','/norestart' }
     if(-not (Installe 'Apple Mobile Device Support')){        # oublié par l'installation automatique d'iTunes
-      $m=Join-Path $tmp 'AppleMobileDeviceSupport64.msi'; & "$env:SystemRoot\System32\tar.exe" -xf $exe -C $tmp AppleMobileDeviceSupport64.msi 2>$null
+      $m=Extrait $exe 'AppleMobileDeviceSupport64.msi'
       if(Test-Path $m){ Lance 'Pilote de l''iPhone' "$env:SystemRoot\System32\msiexec.exe" '/i',"`"$m`"",'/qn','/norestart' }
     }
   }
@@ -91,12 +102,12 @@ try{
   $tel=Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -like 'USB\VID_05AC*' } | Select-Object -First 1
   if($tel){ Dire '  iPhone : branché.' Green } else { Dire '  iPhone : pas vu. Branchez-le au PC et déverrouillez-le.' Yellow }
 
-  # Le fichier de l'application, téléchargé depuis la conversation.
-  $lieux=@((Split-Path $env:MFD_BAT),"$env:USERPROFILE\Downloads",[Environment]::GetFolderPath('Desktop')) | Where-Object { $_ -and (Test-Path $_) }
-  $ipa=Get-ChildItem $lieux -Filter 'MFD*.ipa' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  # L'application elle-même : la dernière version publiée, rangée dans Téléchargements.
+  $ipa=Join-Path (New-Object -ComObject Shell.Application).NameSpace('shell:Downloads').Self.Path 'MFD.ipa'
+  Copy-Item (Telecharge 'Application MFD' 'https://raw.githubusercontent.com/Roidu777/Rui/refs/heads/claude/sweet-dirac-a311rs/ecran-mfd-a4/windows/MFD.ipa' 'MFD.ipa' '') $ipa -Force
   # Ouvert par l'Explorateur, donc sans droits d'administrateur : sinon Windows interdit de glisser un fichier dans Sideloadly.
   Start-Process explorer.exe "`"$side`""
-  if($ipa){ Start-Process explorer.exe "/select,`"$($ipa.FullName)`"" } else { Dire '  Fichier MFD : pas trouvé. Téléchargez aussi « MFD-2.4.ipa » depuis la conversation.' Yellow }
+  Start-Process explorer.exe "/select,`"$ipa`""
 
   Dire "`n  LE PC EST PRÊT. IL RESTE :`n" Green
   Dire '  1. Sur l''iPhone déverrouillé, touchez « Se fier » si la question apparaît.'
