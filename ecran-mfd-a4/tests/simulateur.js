@@ -11,6 +11,8 @@
     obdBlockedInExt: false,// le calculateur refuse le mode 01 en session étendue
     target: true,          // boost demandé (22 39C1) disponible
     multi22: true,         // le calculateur accepte plusieurs adresses par question (service 22)
+    speed: null,           // vitesse fixe (km/h) ; null : 50, ou l'accélération simulée
+    strict22: false,       // … mais refuse toute la question si une seule des adresses n'existe pas
     did: {},               // autres adresses du calculateur moteur : { '11D4': [0x0D, 0x1B] }
     water: 90,             // température d'eau (°C)
     oil: 92,               // température d'huile (°C), null = le calculateur ne la donne plus
@@ -52,7 +54,7 @@
   }
   function car() {
     const s = (performance.now() - t0) / 1000;
-    const speed = cfg.accelAt == null ? 50 : (s < cfg.accelAt ? 0 : Math.min(130, Math.floor((s - cfg.accelAt) * 14)));
+    const speed = cfg.speed != null ? cfg.speed : cfg.accelAt == null ? 50 : (s < cfg.accelAt ? 0 : Math.min(130, Math.floor((s - cfg.accelAt) * 14)));
     return { rpm: 2500 + 1200 * Math.sin(s * 0.8), map: 161 + 50 * Math.sin(s * 0.8), thr: 45 + 35 * Math.sin(s * 0.8),
       speed, water: cfg.water, iat: 35, load: 55, baro: 101, oil: cfg.oil };
   }
@@ -100,6 +102,7 @@
         '200A': [0, 0], '200B': [0xFF, 0x9C], '200C': [0xFE, 0xD4], '200D': [0, 0], '2004': [0x03, 0xE8], '39A2': [0x1F, 0x40], ...cfg.did,
       };
       if (ids.length > 1 && !cfg.multi22) return [0x7F, 0x22, 0x13];
+      if (cfg.strict22 && ids.some(i => !D[i])) return [0x7F, 0x22, 0x31];
       const out = [0x62];
       for (const i of ids) if (D[i]) out.push(parseInt(i.slice(0, 2), 16), parseInt(i.slice(2), 16), ...D[i]);
       return out.length > 1 ? out : [0x7F, 0x22, 0x31];

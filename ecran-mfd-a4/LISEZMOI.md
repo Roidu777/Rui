@@ -25,7 +25,8 @@ ouverture : rechargez-la une fois ou deux.
 4. Tant que la page reste ouverte, elle **se reconnecte toute seule** : adaptateur éteint puis rallumé, contact coupé puis
    remis. À la réouverture de la page, la connexion est automatique si le navigateur se souvient de l'adaptateur (versions
    récentes de Bluefy) ; sinon, touchez **RECONNECTER « … »**.
-5. **La première fois** : **DIAG → LANCER LE TEST COMPLET** (voiture à l'arrêt, contact mis, environ 1 minute), puis
+5. **La première fois** : **DIAG → LANCER LE TEST COMPLET** (voiture garée, moteur chaud au ralenti, environ 5 minutes ; 1 minute
+   une fois la température d'huile trouvée), puis
    **COPIER LE RAPPORT** et collez-le dans la conversation : il sert à régler l'écran sur votre voiture.
 
 ## Sur l'écran de l'Audi, avec CarPlay
@@ -60,7 +61,8 @@ Hors données en direct, ou si la voiture cesse de donner une valeur, l'écran a
   régime, papillon, eau, huile, admission).
 - **CHRONO** : chrono au tour, vitesse et régime, **0-100 km/h** et **80-120 km/h** mesurés automatiquement (records gardés ;
   « ≈ » quand les mesures étaient trop espacées pour compter comme record).
-- **DIAG** : **TEST COMPLET** en un bouton, codes défaut OBD (confirmés, en attente, permanents, avec le calculateur
+- **DIAG** : **TEST COMPLET** en un bouton (tant que la température d'huile n'est pas trouvée, il demande ce que montre la
+  jauge de l'Audi et relève toutes les adresses qui répondent, pour la reconnaître ensuite), codes défaut OBD (confirmés, en attente, permanents, avec le calculateur
   concerné) et effacement avec confirmation, **scan des calculateurs** (moteur, boîte, ABS, airbags, combiné, clim, MMI…),
   tests antipollution, VIN, valeurs Audi, **rapport technique** à copier ou partager.
 - **RÉGLAGES** : connexion, température d'huile (recherche manuelle), seuils d'alerte (bandeau, bip, vibration, **annonce

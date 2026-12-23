@@ -161,7 +161,8 @@
   #dlg p{white-space:pre-line;line-height:1.45}
   #dlg .row2{flex-wrap:wrap;gap:.7em}     /* deux boutons côte à côte, ou l'un sous l'autre si l'écran est étroit */
   #dlg button{flex:1 1 auto;min-height:50px;padding:0 .9em;white-space:nowrap;font:inherit;letter-spacing:.06em;color:var(--g);background:none;border:1px solid var(--g);border-radius:5px;cursor:pointer}
-  #dlg #dlgOk{color:var(--bg);background:var(--g)}
+  #dlg .pick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.6em} #dlg .pick[hidden]{display:none} #dlg .pick button{padding:0 .2em}
+  #dlg #dlgOk{color:var(--bg);background:var(--g)} #dlg.choix #dlgOk{color:var(--g);background:none}
 
   /* Mode CarPlay : pas de barre de navigation tactile (pilotée par les boutons CarPlay) */
   body.carplay nav,body.carplay #cta{display:none}
@@ -217,6 +218,7 @@
 <div id="wm">DÉMO</div>
 <div id="shift"></div>
 <div id="dlg" hidden><div class="box" role="alertdialog" aria-modal="true" aria-labelledby="dlgMsg"><p id="dlgMsg"></p>
+  <div class="pick" id="dlgPick" hidden></div>
   <div class="row2"><button id="dlgNo"></button><button id="dlgOk"></button></div></div></div>
 
 <!-- PAGE 1 : MONITEUR -->
@@ -267,7 +269,7 @@
 <main id="p-diag">
   <div class="card wide">
     <span class="label">TEST COMPLET</span>
-    <p>Un seul bouton pour tout vérifier : huile, boost demandé, codes défaut, valeurs Audi et tous les calculateurs. À la fin, un rapport est prêt à être envoyé. Lecture seule, voiture à l'arrêt, contact mis : environ 1 minute.</p>
+    <p>Un seul bouton pour tout vérifier : huile, boost demandé, codes défaut, valeurs Audi et tous les calculateurs. À la fin, un rapport est prêt à être envoyé. Lecture seule, voiture garée, moteur au ralenti : environ 1 minute, ou 5 tant que la température d'huile n'est pas trouvée.</p>
     <button id="bTest" class="main">LANCER LE TEST COMPLET</button>
     <div class="bar" id="testBar" hidden></div>
     <p id="testMsg" hidden></p>
@@ -292,7 +294,7 @@
     <div class="kv" id="vehInfo"><span>—</span><span></span></div>
   </div>
   <div class="card">
-    <span class="label">MOTEUR AUDI (SIMOS 18)</span>
+    <span class="label">MOTEUR AUDI</span>
     <button id="bAudiRead">LIRE LES VALEURS AUDI</button>
     <div class="kv" id="audiVals"><span>Cliquetis, boost demandé, wastegate…</span><span></span></div>
     <span class="label" style="margin-top:1vh">RAPPORT TECHNIQUE</span>
@@ -331,7 +333,7 @@
     <p id="oilState"></p>
     <div class="th"><span>Huile sur la jauge Audi (environ)</span><input id="oilRef" type="number" inputmode="numeric" placeholder="ex. 80"><span>°C</span></div>
     <button id="bOilScan">RECHERCHER LA TEMPÉRATURE D'HUILE</button>
-    <p>Lecture seule, sans risque : à l'arrêt, moteur au ralenti. Le meilleur moment : la jauge d'huile de l'Audi dépasse 60 °C, mais l'huile est encore plus froide que l'eau. Dure 2 à 4 minutes.</p>
+    <p>Lecture seule, sans risque : à l'arrêt, moteur au ralenti. Le meilleur moment : la jauge d'huile de l'Audi dépasse 60 °C, mais l'huile est encore plus froide que l'eau. Dure environ 4 minutes. Le test complet (onglet DIAG) la fait aussi.</p>
     <div id="oilResults" class="oilres"></div>
     <button id="bOilReset">REVENIR À LA CHARGE MOTEUR</button>
   </div>
@@ -396,7 +398,7 @@ function typing(){
   if(on) requestAnimationFrame(()=>a.scrollIntoView({block:'center'}));
 }
 for(const e of ['resize','focusin','focusout']) addEventListener(e,typing);
-const VERSION='2.3 · 23 décembre 2026';
+const VERSION='2.4 · 23 décembre 2026';
 const $=id=>document.getElementById(id);
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const fin=Number.isFinite;
@@ -426,7 +428,7 @@ const COLD={water:70, oil:70};   // en dessous : affiché en bleu, moteur à mé
 const HIST={boost:[],rpm:[],thr:[],water:[],oil:[],iat:[],target:[]}, HMAX=300;   // 30 s à 10 points/s
 // Température d'huile Audi (« mode 22 » sur le calculateur moteur), trouvée automatiquement ou par la recherche.
 const OIL_KEY='mfd.huileAudi';
-let oilCfg=store.get(OIL_KEY,null), noOil=!!store.get('mfd.sansHuile',false);   // noOil : « charge moteur » choisie à la main
+let oilCfg=store.get(OIL_KEY,null), SUIVI=store.get('mfd.suivi',null), noOil=!!store.get('mfd.sansHuile',false);   // noOil : « charge moteur » choisie à la main
 function resetPeaks(){ KEYS.forEach(k=>MAX[k]=-Infinity); }
 
 // ================================================================ Couleurs
@@ -448,15 +450,16 @@ function applyTheme(n){
 }
 
 // ================================================================ Fenêtre de message
-// ask('Texte','OUI','NON') → vrai si « OUI ». Intégrée à la page : confirm() et alert() ne s'affichent pas dans une app Android
+// ask('Texte','OUI','NON') → vrai si « OUI » ; avec des choix rapides (sans clavier, plus simple en voiture) : le texte touché. Intégrée à la page : confirm() et alert() ne s'affichent pas dans une app Android
 // ou iPhone qui ne les gère pas (confirm() y répond toujours « non »).
 let dlgEnd=null;
-function ask(msg,ok='OK',no=''){
+function ask(msg,ok='OK',no='',choix=[]){
   if(dlgEnd) dlgEnd(false);
-  $('dlgMsg').textContent=msg; $('dlgOk').textContent=ok; $('dlgNo').textContent=no; $('dlgNo').hidden=!no; $('dlg').hidden=false;
+  $('dlgMsg').textContent=msg; $('dlgOk').textContent=ok; $('dlgNo').textContent=no; $('dlgNo').hidden=!no;
+  $('dlgPick').hidden=!choix.length; $('dlg').classList.toggle('choix',choix.length>0); $('dlgPick').innerHTML=choix.map(x=>`<button>${x}</button>`).join(''); $('dlg').hidden=false;
   return new Promise(r=>{ dlgEnd=v=>{ dlgEnd=null; $('dlg').hidden=true; r(v); }; });
 }
-$('dlg').onclick=e=>{ if(!dlgEnd) return; if(e.target===$('dlgOk')) dlgEnd(true); else if(e.target===$('dlgNo')||e.target===$('dlg')) dlgEnd(false); };
+$('dlg').onclick=e=>{ if(!dlgEnd) return; if(e.target.parentNode===$('dlgPick')) dlgEnd(e.target.textContent); else if(e.target===$('dlgOk')) dlgEnd(true); else if(e.target===$('dlgNo')||e.target===$('dlg')) dlgEnd(false); };
 addEventListener('keydown',e=>{ if(dlgEnd && e.key==='Escape') dlgEnd(false); });
 
 // ================================================================ Navigation
@@ -498,6 +501,7 @@ function applyCard4(){
   if(!oilCfg && gKey==='oil') selectGraph('boost');
   $('oilState').textContent = !oilCfg && noOil
     ? 'La 4e case affiche la charge moteur, comme demandé. Pour revoir l\'huile : lancez la recherche ou le test complet (onglet DIAG).'
+    : !oilCfg && SUIVI ? 'Pas encore trouvée, mais '+SUIVI.d.length+' valeurs possibles sont suivies quand vous roulez. Après un trajet, envoyez le rapport (onglet DIAG → COPIER LE RAPPORT).'
     : !oilCfg ? 'Pas encore trouvée : la 4e case affiche la charge moteur. Elle est cherchée automatiquement à chaque connexion (adresses connues).'
     : oilCfg.did==='app' ? 'Lue par l\'application iPhone.'
     : '✓ Affichée dans la 4e case (adresse '+oilCfg.did+(oilCfg.ext?', session de diagnostic étendue':'')+(oilCfg.auto?', trouvée automatiquement':', choisie à la main')+').';
@@ -985,6 +989,7 @@ function buildPlan(){
   if(!ITEMS.length) ITEMS.push({k:'PING'});          // rien à lire : on vérifie seulement que la voiture répond
   if(oilCfg && oilCfg.did!=='app') ITEMS.push({k:'OIL'});
   if(target) ITEMS.push({k:'TGT'});
+  if(SUIVI && !oilCfg && !noOil) ITEMS.push({k:'SUIVI'});
   if(has('33')) ITEMS.push({k:'BARO'});
   ITEMS.push({k:'VOLT'}); ITEMS.forEach(x=>x.last=0);
 }
@@ -995,7 +1000,7 @@ function wanted(){   // cadence voulue (ms) des valeurs visibles
   return w;
 }
 function period(x,w){
-  if(x.k) return {TGT:w['0B']?250:1500, OIL:oilCfg&&oilCfg.alt?4000:1500, PING:1500, VOLT:3000, BARO:20000}[x.k];
+  if(x.k) return {TGT:w['0B']?250:1500, OIL:oilCfg&&oilCfg.alt?4000:1500, PING:1500, SUIVI:3000, VOLT:3000, BARO:20000}[x.k];
   return Math.min(...x.pids.map(p=>w[p]||(p==='05'||p==='0F'?1500:800)));
 }
 async function readNext(){
@@ -1005,7 +1010,7 @@ async function readNext(){
   it.last=now;
   if(it.pids) return {ok:await read01(it.pids), main:period(it,w)===60};
   if(it.k==='PING') return {ok:!!parse01(await cmd('0100',1500))['00']};
-  await {OIL:readOil, TGT:readTarget, VOLT:readVolt, BARO:readBaro}[it.k]();
+  await {OIL:readOil, TGT:readTarget, VOLT:readVolt, BARO:readBaro, SUIVI:readSuivi}[it.k]();
   return {};
 }
 async function read01(g){
@@ -1071,9 +1076,9 @@ async function waitCar(my){
 
 // ================================================================ Valeurs Audi (« mode 22 », lecture seule, calculateur moteur 7E0)
 const TFORM={ // façons possibles de coder une température
-  a40:{nom:'A−40', f:b=>b[0]-40},
-  k10:{nom:'Kelvin÷10', f:b=>b.length>1?(b[0]*256+b[1])/10-273.1:NaN},
-  c10:{nom:'÷10−40', f:b=>b.length>1?(b[0]*256+b[1])/10-40:NaN},
+  a40:{nom:'A−40', n:1, f:b=>b[0]-40},
+  k10:{nom:'Kelvin÷10', n:2, f:b=>b.length>1?(b[0]*256+b[1])/10-273.1:NaN},
+  c10:{nom:'÷10−40', n:2, f:b=>b.length>1?(b[0]*256+b[1])/10-40:NaN},
 };
 // Session de diagnostic étendue (UDS 10 03) : certaines valeurs ne répondent qu'avec elle.
 // Elle ne modifie rien ; le calculateur la referme seul après quelques secondes sans requête.
@@ -1150,11 +1155,10 @@ async function probeTarget(){
 }
 async function readTarget(){ const b=await readDid('39C1',500); if(b && b.length>=2) put('target',(b[0]*256+b[1])/1000-baro/100); }
 
-// ---------- Recherche manuelle de la température d'huile ----------
-// Toutes les adresses qui répondent sont relevées et jointes au rapport : si personne ne reconnaît l'huile sur place, elle peut
-// l'être ensuite à distance, comme le boost demandé.
+// ---------- Relevé des adresses Audi, pour trouver la température d'huile ----------
+// Toutes les adresses qui répondent sont gardées sur le téléphone et jointes au rapport, même si le relevé est interrompu : si personne
+// ne reconnaît l'huile sur place, elle peut l'être ensuite à distance, comme le boost demandé.
 const OIL_GUESS=['202F','11BD','11D4','1065','1047','2003','11F5','203A','1040','10AE','15D3','F45C'];
-const RAW22=[];
 function dids(...zones){ const o=[]; for(const [a,z] of zones) for(let d=a;d<=z;d++) o.push(d.toString(16).toUpperCase().padStart(4,'0')); return o; }
 const didAt=(b,i)=>i+1<b.length?hx(b[i])+hx(b[i+1]):'';
 // Réponse à plusieurs adresses : « 62, adresse, données, adresse, données… ». null si le découpage n'est pas sûr.
@@ -1169,84 +1173,125 @@ function split22(b,list){
   }
   return out;
 }
-// Lit une liste d'adresses, trois par question si le calculateur l'accepte (trois fois plus rapide) : {got : adresse → octets, by3}.
-async function sweep(zones,more,ext,step){
-  const got=new Map(), r3=msgs(await cmd('22F187F189F197',1500)), t=find(r3,0x62);
-  if(!r3.length && !msgs(await cmd('22F197',1500)).length) return {got,by3:false,n:0};      // calculateur absent
-  const by3=!!t && !t.cut && ['F189','F197'].every(d=>t.some((x,i)=>didAt(t,i)===d));
-  const quick=by3 && fastReply && !!find(msgs(await cmd('22F187F189F1971',1000)),0x62);      // certains adaptateurs refusent une question aussi longue
-  const all=[...new Set([...zones,...(by3?more:[])])];
-  let hit=false;                    // la question d'avant a reçu des valeurs : la suivante aussi, sans doute
-  for(let i=0,n=by3?3:1;i<all.length && link==='live';i+=n){
-    if(ext && performance.now()-lastExt>2000) await extSession();
-    const g=all.slice(i,i+n); step(i,all.length);
-    let b=null, seul=g.length===1;
-    if(!seul){
-      let r=msgs(await cmd('22'+g.join('')+(quick && !hit?'1':''),500));
-      if(r.some(x=>x.cut || x[0]===0x7F && x[2]===0x78)) r=msgs(await cmd('22'+g.join(''),1500));
-      b=find(r,0x62); const e=nrc(r,0x22); hit=!!b;
-      if(!b && e===0x31) continue;                    // aucune de ces adresses n'existe
-      const o=b && !b.cut && split22(b,g);
-      if(o) for(const d in o) got.set(d,o[d]); else seul=true;
-    }
-    if(seul) for(const d of g){ const x=await readDid(d,300); if(x) got.set(d,x); }
-  }
-  return {got,by3,n:all.length};
+// Trois adresses par question : trois fois plus rapide. Seulement si le calculateur répond pour celles qui existent quand une autre
+// n'existe pas (FFFE) : sinon, il cacherait des valeurs. null : ce calculateur ne répond pas du tout.
+async function how22(){
+  const q='22F187FFFEF197', r=msgs(await cmd(q,1500)), t=find(r,0x62);
+  if(!r.length && !msgs(await cmd('22F197',1500)).length) return null;
+  const by3=!!t && !t.cut && didAt(t,1)==='F187' && t.some((x,i)=>didAt(t,i)==='F197');
+  return {by3, quick:by3 && fastReply && !!find(msgs(await cmd(q+'1',1000)),0x62)};      // certains adaptateurs refusent une question aussi longue
 }
-const dump=m=>[...m].map(([d,b])=>d+'='+b.slice(0,8).map(hx).join('')+(b.length>8?'…':'')).join(' ')||'(rien)';
+async function read22(list,how,got,ext,step){
+  let hit=false, mute=0;            // hit : la question d'avant a reçu des valeurs, la suivante aussi sans doute
+  for(let i=0,n=how.by3?3:1;i<list.length;i+=n){
+    if(ext && performance.now()-lastExt>2000) await extSession();
+    const g=list.slice(i,i+n); if(step) step(i);
+    let seul=g.length===1, vu=false;
+    if(!seul){
+      let r=msgs(await cmd('22'+g.join('')+(how.quick && !hit?'1':''),500));
+      if(r.some(x=>x.cut || x[0]===0x7F && x[2]===0x78)) r=msgs(await cmd('22'+g.join(''),1500));
+      const b=find(r,0x62), o=b && !b.cut && split22(b,g); hit=!!b; vu=r.length>0;
+      if(o) for(const d in o) got.set(d,o[d]);
+      else if(b || nrc(r,0x22)!==0x31) seul=true;        // 31 : aucune de ces adresses n'existe
+    }
+    if(seul) for(const d of g){ const [r,x]=await ask22(d,300); if(x) got.set(d,x); if(msgs(r).length) vu=true; }
+    if((mute=vu?0:mute+1)>=6) throw new Error('la voiture ne répond plus');
+  }
+}
+let REL=null;                       // relevé en cours, ou le dernier fait
+async function listAll(ref,say){
+  await cmd('ATSH7E0',1000); await cmd('ATST19',1000);   // calculateur moteur, réponse attendue 100 ms max
+  const ext=!(S.speed>5) && await extSession();          // en roulant : session normale seulement
+  log('Relevé des adresses Audi, session '+(ext?'étendue.':'normale.'));
+  const temps=async()=>{ for(const p of ['05','0F','0C','0D']) if(has(p)) await read01([p]); };
+  await temps();
+  const r=REL={t0:new Date(),v0:values(),ref,ext,got:new Map(),bis:new Map(),comb:new Map(),i:0,n:0};
+  try{
+    const how=await how22(); if(!how) throw new Error('le calculateur moteur ne répond pas à ces questions'); r.by3=how.by3;
+    const all=[...new Set([...OIL_GUESS,...dids([0x1000,0x11FF],[0x2000,0x20FF],[0x1500,0x15FF],[0x2900,0x29FF],
+      ...(how.by3?[[0x1200,0x14FF],[0x1600,0x17FF],[0x2100,0x23FF]]:[]))])]; r.n=all.length;
+    await read22(all,how,r.got,ext,i=>{ r.i=i; say(i/all.length*.85); }); r.i=r.n;
+    // Deuxième lecture, en session normale : ce qui a peu bougé en quelques minutes peut être une température.
+    if(ext){ await cmd('1001',800); lastExt=0; }
+    const court=[...r.got].filter(x=>x[1].length<3).map(x=>x[0]).sort();
+    await read22(court,how,r.bis,false,i=>say(.85+i/court.length*.1));
+    await temps(); r.eau=S.water; r.t1=new Date();
+    // Le combiné d'instruments affiche l'huile sur la jauge : il la connaît donc aussi.
+    for(const c of ['ATSH714','ATCRA77E','ATFCSH714','ATFCSD300000','ATFCSM1']) await cmd(c,1000);
+    const k=await how22(), zone=dids([0x2200,0x22FF]); if(k) await read22(zone,k,r.comb,false,i=>say(.95+i/zone.length*.05));
+  } finally { store.set('mfd.releve',relLines()); }
+  startSuivi(r);
+  return r;
+}
+const dump=m=>[...m].sort((a,b)=>a[0]<b[0]?-1:1).map(([d,b])=>d+'='+b.slice(0,8).map(hx).join('')+(b.length>8?'…':'')).join(' ')||'(rien)';
+function relLines(){
+  const r=REL; if(!r) return store.get('mfd.releve',[]);
+  const neuf=new Map([...r.bis].filter(([d,b])=>b.join()!==r.got.get(d).join()));
+  return ['Moteur, session '+(r.ext?'étendue':'normale')+(r.by3?', 3 par question':'')+', '+r.t0.toLocaleString('fr-FR')+' : '+r.got.size+' réponses sur '+r.i+(r.i<r.n?' (interrompu, '+r.n+' prévues)':''),
+    'Au début : '+r.v0+' · jauge d\'huile : '+(isNaN(r.ref)?'?':r.ref), dump(r.got),
+    ...(r.t1?['Relu à '+r.t1.toLocaleTimeString('fr-FR')+', session normale, eau='+Math.round(r.eau)+' : '+r.bis.size+' réponses, dont changées :', dump(neuf),
+      'Combiné d\'instruments : '+r.comb.size+' réponses', dump(r.comb)]:[])];
+}
+// Valeurs proches de la jauge (ou de l'eau si la jauge n'est pas donnée), la plus proche en premier.
+function oilChoices(r){
+  const libre=isNaN(r.ref), ref=libre?r.eau:r.ref, lo=libre?Math.max(30,ref-25):ref-12, hi=libre?Math.min(150,ref+35):ref+12, o=[];
+  for(const [did,b] of new Map([...r.got,...r.bis])) for(const k in TFORM){ const v=TFORM[k].f(b);
+    if(v>=lo && v<=hi) o.push({did,f:k,v,ext:r.ext && !r.bis.has(did),d:Math.abs(v-ref)+(b.length===TFORM[k].n?0:20)}); }
+  return o.sort((a,b)=>a.d-b.d);
+}
+// ---------- Suivi en roulant ----------
+// Tant que l'huile n'est pas trouvée, les valeurs qui peuvent être une température sont relues (une question toutes les 3 s) et leur
+// évolution est jointe au rapport : l'huile chauffe plus lentement que l'eau, puis la dépasse quand on roule vite.
+let suiviRow=[];                    // SUIVI : {d:[adresses], by3, r:[lignes]}
+function startSuivi(r){
+  const o=[];
+  for(const [d,b] of r.bis){ const n=b.length, k=TFORM.k10.f(b), c=n===2?TFORM.c10.f(b):TFORM.a40.f(b);
+    if(n===2 && k>0 && k<160) o.push([0,Math.abs(k-r.eau),d]); else if(c>30 && c<150) o.push([n,Math.abs(c-(isNaN(r.ref)?r.eau:r.ref)),d]); }
+  SUIVI=o.length?{d:o.sort((a,b)=>a[0]-b[0]||a[1]-b[1]).slice(0,45).map(x=>x[2]).sort(),by3:r.by3,r:[]}:null;
+  suiviRow=[]; store.set('mfd.suivi',SUIVI); buildPlan();
+}
+async function readSuivi(){
+  const s=SUIVI, g=s.d.slice(suiviRow.length,suiviRow.length+(s.by3?3:1)), m=new Map();
+  await read22(g,{by3:s.by3},m,false); for(const d of g) suiviRow.push(m.has(d)?m.get(d).map(hx).join(''):'-');
+  if(suiviRow.length<s.d.length) return;
+  const n=k=>fin(S[k])?Math.round(S[k]):'?';
+  s.r.push(new Date().toLocaleString('fr-FR').slice(0,-3)+' eau='+n('water')+' air='+n('iat')+' v='+n('speed')+' tr='+n('rpm')+' : '+suiviRow.join(' '));
+  if(s.r.length>40) s.r=s.r.filter((x,i)=>i>=20 || i%2===0);      // les plus anciennes sont espacées
+  suiviRow=[]; store.set('mfd.suivi',s);
+}
+// ---------- Recherche manuelle ----------
 let liveTimer=null;
 function stopLive(){ if(liveTimer){ clearTimeout(liveTimer); liveTimer=null; } }
 async function scanOil(){
   const out=$('oilResults');
   if(link!=='live'){ ask(IOS_APP?'La recherche se fait depuis la page web (Bluefy / Chrome).':'Connectez d\'abord l\'adaptateur OBD (bouton Bluetooth), moteur chaud et au ralenti.'); return; }
-  stopLive();
-  const ref=parseFloat($('oilRef').value);   // température lue sur la jauge de l'Audi (facultatif)
-  const water=S.water, found=[];
-  const [lo,hi]=!isNaN(ref)?[ref-12,ref+12]:[Math.max(30,water-25),Math.min(150,water+35)];
-  let ext=false;
   if(diagQueue.has('huile')) return;                       // recherche déjà en cours
-  out.textContent='Recherche…';
-  const done=await exclusive(async()=>{
-    await cmd('ATSH7E0',1000); await cmd('ATST19',1000);   // calculateur moteur, réponse attendue 100 ms max
-    ext=await extSession();
-    log(ext?'Session de diagnostic étendue ouverte.':'Session étendue refusée : recherche en session normale.');
-    const t0=new Date(), v0=values();
-    const e=await sweep([...OIL_GUESS,...dids([0x1000,0x11FF],[0x2000,0x20FF],[0x1500,0x15FF],[0x2900,0x29FF])],
-      dids([0x1200,0x14FF],[0x1600,0x17FF],[0x2100,0x23FF]),ext,(i,n)=>{ out.textContent='Recherche… '+Math.round(i/n*100)+' % (laissez le moteur tourner)'; });
-    for(const [did,b] of e.got) for(const k in TFORM){ const v=TFORM[k].f(b);
-      if(v>=lo && v<=hi) found.push({did,f:k,v,d:Math.abs(v-(isNaN(ref)?water:ref))}); }
-    const w=parse01(await cmd('0105',1000))['05']; if(w) DEC['05'](w);
-    RAW22.length=0;
-    RAW22.push('Moteur, session '+(ext?'étendue':'normale')+(e.by3?', 3 par question':'')+', '+t0.toLocaleTimeString('fr-FR')+' à '+new Date().toLocaleTimeString('fr-FR')+' : '+e.got.size+' réponses sur '+e.n,
-      'Au début : '+v0+' · jauge d\'huile : '+(isNaN(ref)?'?':ref)+' · à la fin : eau='+Math.round(S.water), dump(e.got));
-    // Le combiné d'instruments affiche l'huile sur la jauge : il la connaît donc aussi.
-    out.textContent='Recherche… compteur numérique';
-    for(const c of ['ATSH714','ATCRA77E','ATFCSH714','ATFCSD300000','ATFCSM1']) await cmd(c,1000);
-    const c=await sweep(dids([0x2200,0x22FF]),[],false,()=>{});
-    RAW22.push('Combiné d\'instruments : '+c.got.size+' réponses sur '+c.n, dump(c.got));
-    return true;
-  },'RECHERCHE…','huile');
-  if(!done){ out.textContent='Recherche interrompue : relancez-la une fois les données revenues.'; return; }
-  found.sort((a,b)=>a.d-b.d);
-  const top=found.slice(0,12);
+  stopLive(); out.textContent='Recherche…';
+  const ref=parseFloat($('oilRef').value);                 // température lue sur la jauge de l'Audi (facultatif)
+  const r=await exclusive(()=>listAll(ref,f=>{ out.textContent='Recherche… '+Math.round(f*100)+' % (laissez le moteur tourner)'; }),'RECHERCHE…','huile');
+  if(!r){ out.textContent='Recherche interrompue : relancez-la une fois les données revenues.'; return; }
+  showOil(r);
+}
+function showOil(r){
+  const out=$('oilResults'), found=oilChoices(r), top=found.slice(0,12);
   log('Recherche terminée : '+found.length+' valeur(s) possible(s).');
-  PROBES.push('Recherche huile ('+(isNaN(ref)?'sans référence':'référence '+ref+' °C')+', '+(ext?'session étendue':'session normale')+') : '+
-    (top.length?top.map(x=>x.did+'/'+x.f+'='+Math.round(x.v)).join(' '):'rien'));
+  PROBES.push('Recherche huile ('+(isNaN(r.ref)?'sans référence':'référence '+r.ref+' °C')+') : '+(top.length?top.map(x=>x.did+'/'+x.f+'='+Math.round(x.v)).join(' '):'rien'));
   if(!top.length){ out.textContent='Aucune valeur proche trouvée. Envoyez le rapport (onglet DIAG) : tout y est relevé.'; return; }
   out.innerHTML='<p>Valeurs en direct (mises à jour toutes les 2 s). Gardez celle qui <b>suit la jauge d\'huile de l\'Audi</b> quand le moteur chauffe, puis touchez-la. Aucune ne la suit ? Envoyez le rapport (onglet DIAG) : tout y est relevé.</p>';
   const btns=top.map(x=>{ const b=document.createElement('button');
     const show=()=>{ b.textContent=`${x.did} → ${Math.round(x.v)} °C  (${TFORM[x.f].nom})`+(Math.abs(x.v-S.water)<=1.5?' · comme l\'eau':''); }; show(); x.show=show;
-    b.onclick=()=>{ stopLive(); setOil({did:x.did,f:x.f,ext},x.v); log('Température d\'huile : adresse '+x.did+' enregistrée.');
+    b.onclick=()=>{ stopLive(); setOil({did:x.did,f:x.f,ext:x.ext},x.v); log('Température d\'huile : adresse '+x.did+' enregistrée.');
       out.innerHTML='<p>✓ Enregistré. La 4e case affiche maintenant la température d\'huile.</p>'; };
     out.appendChild(b); return b; });
   // Suivi en direct : relit les candidates pendant que vous regardez la jauge de l'Audi.
   const tick=async()=>{
-    if(link!=='live' || !onPage('p-set') || !btns[0].isConnected){ liveTimer=null; return; }
-    try{ await task(async()=>{ if(ext) await extSession();
-      for(const x of top){ const b=await readDid(x.did,300); if(b){ x.v=TFORM[x.f].f(b); x.show(); } } }); }catch(e){}
+    if(!btns[0].isConnected){ liveTimer=null; return; }
+    if(link==='live' && onPage('p-set')) try{ await task(async()=>{
+      for(const x of top){ if(x.ext && performance.now()-lastExt>2000) await extSession();
+        const b=await readDid(x.did,300); if(b){ x.v=TFORM[x.f].f(b); x.show(); } } }); }catch(e){}
     liveTimer=setTimeout(tick,2000);
   };
-  liveTimer=setTimeout(tick,2000);
+  stopLive(); liveTimer=setTimeout(tick,2000);
 }
 function resetOil(){ stopLive(); setOil(null); $('oilResults').textContent='Retour à la charge moteur.'; }
 
@@ -1843,29 +1888,45 @@ async function readAll(){
   for(const p of [...SUP].sort()){ if(/^[02468AC]0$/.test(p)) continue;
     const r=await cmd('01'+p,1000), b=msgs(r).find(x=>x[0]===0x41 && x[1]===parseInt(p,16)); RAW.push(p+'='+(b?b.slice(2).map(hx).join(''):flat(r)||'?')); }
 }
-async function fullTest(){
-  const bar=$('testBar'), msg=$('testMsg'), t0=performance.now(), bad=[]; let mods=null, oil=NaN;
+async function fullTest(ref){
+  const bar=$('testBar'), msg=$('testMsg'), t0=performance.now(), bad=[]; let mods=null, oil=NaN, rel=null, fait=0;
   const before='Valeurs au début du test : '+values();
-  const steps=[['Température d\'huile et boost demandé',async()=>{ await autoOil(true); oil=S.oil; await probeTarget(); buildPlan(); }],
-    ['Codes défaut et véhicule',readDtcs], ['Valeurs Audi',readAudi], ['Valeurs disponibles',readAll], ['Tous les calculateurs',async()=>{ mods=await scanModules(); }]];
-  if(!bar.children.length) for(let i=0;i<steps.length*4;i++) bar.appendChild(document.createElement('i'));
+  // Chaque étape avec sa durée habituelle (s), pour une barre qui avance régulièrement.
+  const steps=[['Température d\'huile et boost demandé',4,async()=>{ await autoOil(true); oil=S.oil; await probeTarget(); buildPlan(); }],
+    ['Codes défaut et véhicule',5,readDtcs], ['Valeurs Audi',3,readAudi], ['Valeurs disponibles',8,readAll],
+    ...(oilCfg?[]:[['Recherche de l\'huile, laissez le moteur tourner',200,async()=>{ if(oilCfg) return; await restoreElm(); rel=await listAll(ref,f=>avance(f)); }]]),
+    ['Tous les calculateurs',22,async()=>{ mods=await scanModules(); }]];
+  const total=steps.reduce((n,x)=>n+x[1],0); let k=0;
+  const avance=f=>{ const p=(fait+f*steps[k][1])/total; [...bar.children].forEach((x,i)=>x.className=i<p*24?'l':'');
+    msg.textContent='Étape '+(k+1)+' sur '+steps.length+' : '+steps[k][0]+'… '+Math.round(p*100)+' %'; };
+  if(!bar.children.length) for(let i=0;i<24;i++) bar.appendChild(document.createElement('i'));
   bar.hidden=msg.hidden=false; DIAG_LOG.length=0; DIAG_LOG.push(before);
-  for(const [i,[nom,fn]] of steps.entries()){
-    [...bar.children].forEach((x,k)=>x.className=k<i*4+2?'l':'');
-    msg.textContent='Étape '+(i+1)+' sur '+steps.length+' : '+nom+'…';
+  for(;k<steps.length;k++){
+    const [nom,s,fn]=steps[k]; avance(0);
     try{ await fn(); }catch(e){
       if(link!=='live'){ msg.textContent='Test interrompu : la liaison a été coupée. Relancez-le une fois les données revenues.'; throw e; }
       bad.push(nom); DIAG_LOG.push('Étape « '+nom+' » : '+errTxt(e)); }
+    fait+=s;
   }
   [...bar.children].forEach(x=>x.className='l');
   const s=Math.round((performance.now()-t0)/1000), n=$('dtcList').querySelectorAll('.dtc').length;
-  const txt='✓ Test terminé en '+s+' s.\n\n• Huile : '+(!oilCfg?'non trouvée aux adresses connues':(fin(oil)?Math.round(oil)+' °C':'pas de réponse')+' (adresse '+oilCfg.did+')')+
+  const txt='✓ Test terminé en '+(s<90?s+' s':Math.floor(s/60)+' min '+s%60+' s')+'.\n\n• Huile : '+(oilCfg?(fin(oil)?Math.round(oil)+' °C':'pas de réponse')+' (adresse '+oilCfg.did+')'
+      :rel?'pas encore reconnue, mais '+rel.got.size+' valeurs sont relevées dans le rapport':'non trouvée aux adresses connues')+
     '\n• Boost demandé : '+(target?'disponible':'non disponible')+'\n• Codes défaut moteur / boîte : '+n+
     '\n• Calculateurs : '+(mods?mods.nr+' ont répondu, '+mods.nd+' défaut(s)':'non lus')+(bad.length?'\n• À revoir : '+bad.join(', '):'');
-  msg.textContent=txt; log('Test complet terminé en '+s+' s.');
+  msg.textContent=txt; log('Test complet terminé en '+s+' s.'); if(rel && !oilCfg) showOil(rel); applyCard4();
   ask(txt+'\n\nEnvoyez le rapport à Claude pour qu\'il règle l\'écran sur votre voiture. Il ne contient pas le numéro VIN.','COPIER LE RAPPORT','FERMER').then(ok=>{ if(ok) copyReport(); });
 }
-$('bTest').onclick=()=>exclusive(fullTest,'TEST…');
+$('bTest').onclick=async()=>{
+  let ref=NaN;
+  if(link==='live' && !IOS_APP && !oilCfg && !diagQueue.has('test')){     // l'huile reste à trouver : test plus long, avec la jauge de l'Audi pour repère
+    if(S.speed>5 && !await ask('La voiture roule.\n\nCe test dure environ 5 minutes : garez-vous d\'abord, moteur au ralenti, ou laissez un passager le faire.','JE SUIS PASSAGER','ANNULER')) return;
+    const r=await ask('Que montre la jauge d\'huile de l\'Audi, à peu près ?\n\nCe repère sert à reconnaître la bonne valeur. Le test dure ensuite environ 5 minutes : laissez le moteur tourner au ralenti.','JE NE SAIS PAS','ANNULER',['50°','60°','70°','80°','90°','100°','110°','120°']);
+    if(!r) return;
+    ref=parseInt(r); $('oilRef').value=isNaN(ref)?'':ref;
+  }
+  exclusive(()=>fullTest(ref),'TEST…','test');
+};
 $('bDtcRead').onclick=()=>exclusive(readDtcs);
 $('bDtcClear').onclick=async()=>{ if(link!=='live' || await ask('Effacer les codes défaut OBD ?\n\n• Moteur À L\'ARRÊT, contact mis.\n• Cela éteint le voyant mais ne répare rien : si la panne est toujours là, il se rallumera.\n• Les tests antipollution repartent à zéro (il faut rouler avant un contrôle technique).','EFFACER','ANNULER')) exclusive(clearDtcs); };
 $('bAudiRead').onclick=()=>exclusive(readAudi);
@@ -1888,7 +1949,8 @@ function report(){
     'Valeurs : '+values(),
     '', '— Sondages —', ...PROBES,
     ...(RAW.length?['', '— Valeurs OBD brutes —', RAW.join(' ')]:[]),
-    ...(RAW22.length?['', '— Adresses Audi (lecture 22) —', ...RAW22]:[]),
+    ...((r=>r.length?['', '— Adresses Audi (lecture 22) —', ...r]:[])(relLines())),
+    ...(SUIVI&&SUIVI.r.length?['', '— Suivi en roulant —', 'Adresses : '+SUIVI.d.join(' '), ...SUIVI.r]:[]),
     '', '— Diagnostic —', ...(DIAG_LOG.length?DIAG_LOG:['(pas encore lancé)']),
     '', '— Journal —', ...LOG.slice(0,80)].join('\n');
 }

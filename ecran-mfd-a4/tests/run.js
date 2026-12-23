@@ -294,25 +294,70 @@ test('Recherche de la température d\'huile : bonne adresse proposée, choix enr
   return p;
 });
 
-// D'après le premier rapport de la vraie voiture : 202F, 39C0 et 39C1 refusées, 11BE répond autre chose qu'une température.
+// D'après les rapports de la vraie voiture : 202F, 39C0 et 39C1 refusées, 11BE répond autre chose qu'une température.
+const REELLE = { latency: 1, oil: null, target: false, water: 84, did: { '39C0': null, '11BE': [0xFF, 0xF6], '1028': [0x50], '105A': [0x02, 0x9E],
+  '11D4': [0x0D, 0x1B], '11D5': [0x0D, 0xF3], '11C2': [0x11, 0xD4, 0x01], '1301': [0x12, 0x34] } };          // 11D4 = 62 °C, 11D5 = 84 °C
+const releve = r => (r.match(/— Adresses Audi[^]*?\n\n/) || ['(pas de relevé)'])[0].slice(0, 700);
+
 test('Voiture réelle sans adresse connue : charge moteur affichée, recherche rapide, toutes les adresses dans le rapport', async () => {
-  const did = { '39C0': null, '11BE': [0xFF, 0xF6], '1028': [0x50], '105A': [0x02, 0x9E], '11D4': [0x0D, 0x1B], '11D5': [0x0D, 0xF3], '11C2': [0x11, 0xD4, 0x01] };   // 11D4 = 62 °C, 11D5 = 84 °C
-  for (const multi22 of [true, false]) {
-    const p = await open({ latency: 1, oil: null, target: false, multi22, did, water: 84 }, { width: 393, height: 760 });
+  return (await Promise.all([{ multi22: true }, { multi22: false }, { strict22: true }].map(async cas => {
+    const p = await open({ ...REELLE, ...cas }, { width: 393, height: 760 }), nom = JSON.stringify(cas), by3 = !!cas.multi22;
     await connect(p); await p.waitForTimeout(700);
     assert(await label4(p) === 'CHARGE MOTEUR', '4e case : ' + await label4(p));
     await page(p, 'p-set'); await p.fill('#oilRef', '60'); const n = (await cmds(p)).length; await p.click('#bOilScan');
-    await until(p, () => /11D4 → 62 °C/.test(document.getElementById('oilResults').textContent), 'bonne adresse proposée', 60000);
+    await until(p, () => /11D4 → 62 °C/.test(document.getElementById('oilResults').textContent), 'bonne adresse proposée ' + nom, 60000);
     const q = (await cmds(p)).slice(n), t = await p.textContent('#oilResults');
     assert(/^.*?11D4 → 62/.test(t.replace(/^[^]*?:/, '')), 'la plus proche de la jauge doit venir en premier : ' + t);
     assert(!/11D5/.test(t), 'valeur trop loin de la jauge : ' + t);
-    assert(q.some(c => /^22(.{4}){3}1?$/.test(c)) && q.filter(c => c.startsWith('22')).length < (multi22 ? 1500 : 1900), 'questions : ' + q.filter(c => c.startsWith('22')).length);
-    await p.click('#oilResults button:has-text("11D4")'); await page(p, 'p-mon'); await waitCard(p, 'load', '62');
+    assert(q.filter(c => c.startsWith('22')).length < (by3 ? 1500 : 1900), nom + ' questions : ' + q.filter(c => c.startsWith('22')).length);
     const r = await p.evaluate(() => report());
-    for (const x of ['1028=50', '105A=029E', '11D4=0D1B', '11D5=0DF3', '11C2=11D401', '11BE=FFF6', 'jauge d\'huile : 60', multi22 ? '3 par question' : 'session étendue', 'Combiné d\'instruments'])
-      assert(r.includes(x), 'rapport sans « ' + x + ' » : ' + (r.match(/— Adresses Audi[^]*?\n\n/) || [''])[0].slice(0, 600));
-    if (multi22) await p.context().close(); else return p;
-  }
+    for (const x of ['1028=50', '105A=029E', '11D4=0D1B', '11D5=0DF3', '11C2=11D401', '11BE=FFF6', 'jauge d\'huile : 60', 'Relu à', 'Combiné d\'instruments', ...(by3 ? ['3 par question', '1301=1234'] : [])])
+      assert(r.includes(x), nom + ' rapport sans « ' + x + ' » : ' + releve(r));
+    await p.click('#oilResults button:has-text("11D4")'); await page(p, 'p-mon'); await waitCard(p, 'load', '62');
+    return p;
+  }))).pop();
+});
+
+test('TEST COMPLET tant que l\'huile manque : jauge demandée, relevé joint, suivi en roulant, puis arrêt une fois l\'huile choisie', async () => {
+  const p = await open({ ...REELLE, speed: 0 }, { width: 393, height: 760 });
+  await connect(p); await p.waitForTimeout(500); await page(p, 'p-diag');
+  await p.click('#bTest'); assert(/jauge d'huile/.test(await dialog(p)), 'jauge non demandée : ' + await dialog(p));
+  await p.click('#dlgNo'); await p.waitForTimeout(300);
+  assert(!/TEST/.test(await p.textContent('#src')), 'test lancé malgré ANNULER');
+  await p.click('#bTest'); await p.click('#dlgPick button:has-text("60°")');
+  await until(p, () => /Recherche de l'huile.* [3-6]\d %/.test(document.getElementById('testMsg').textContent), 'avancement affiché', 30000);
+  assert(/interrompu, \d+ prévues/.test(await p.evaluate(() => report())), 'relevé partiel absent du rapport pendant le test');
+  await until(p, () => /Test terminé/.test(document.getElementById('dlgMsg').textContent) && !document.getElementById('dlg').hidden, 'fin du test', 60000);
+  const t = await dialog(p); assert(/pas encore reconnue, mais \d+ valeurs/.test(t), 'résumé : ' + t);
+  await p.click('#dlgOk'); let r = await p.inputValue('#repText');
+  for (const x of ['11D4=0D1B', '1301=1234', 'jauge d\'huile : 60', 'Relu à', 'water=84']) assert(r.includes(x), 'rapport sans « ' + x + ' » : ' + releve(r));
+  assert(!r.includes('interrompu'), 'relevé complet dit interrompu');
+  // Suivi : une ligne par tour, sans gêner l'affichage ; gardé après avoir rouvert la page.
+  await until(p, () => /Suivi en roulant[^]*eau=84[^]*0D1B/.test(report()), 'suivi dans le rapport', 30000);
+  await p.reload(); r = await p.evaluate(() => report());
+  assert(/11D4=0D1B/.test(r) && /eau=84/.test(r), 'relevé ou suivi perdu en rouvrant la page');
+  await connect(p); await page(p, 'p-set');
+  assert(/valeurs possibles sont suivies/.test(await p.textContent('#oilState')), 'réglages : ' + await p.textContent('#oilState'));
+  await p.evaluate(() => setOil({ did: '11D4', f: 'k10', ext: false }, 62)); await p.waitForTimeout(300);
+  const n = (await cmds(p)).length; await p.waitForTimeout(4000);
+  assert(!(await cmds(p)).slice(n).some(c => /^22.*11D5/.test(c)), 'suivi encore actif alors que l\'huile est trouvée');
+  await page(p, 'p-mon'); await waitCard(p, 'load', '62');
+  return p;
+});
+
+test('TEST COMPLET en roulant : avertissement ; liaison coupée pendant le relevé : ce qui est lu reste dans le rapport', async () => {
+  const p = await open({ ...REELLE, latency: 4 }, { width: 393, height: 760 });          // la voiture simulée roule
+  await connect(p); await p.waitForTimeout(500); await page(p, 'p-diag');
+  await p.click('#bTest'); assert(/La voiture roule/.test(await dialog(p)), 'pas d\'avertissement : ' + await dialog(p));
+  await p.click('#dlgNo'); await p.waitForTimeout(200); assert(!/TEST/.test(await p.textContent('#src')), 'test lancé malgré ANNULER');
+  await p.click('#bTest'); await p.click('#dlgOk'); await p.click('#dlgOk');             // passager, puis « je ne sais pas »
+  await until(p, () => /Recherche de l'huile.* [67]\d %/.test(document.getElementById('testMsg').textContent), 'relevé en cours', 60000);
+  assert(/session normale/.test(releve(await p.evaluate(() => report()))), 'session étendue ouverte en roulant');
+  await p.evaluate(() => window.__sim.drop(500));
+  await until(p, () => /interrompu/.test(document.getElementById('testMsg').textContent), 'interruption annoncée', 20000);
+  const r = await p.evaluate(() => report());
+  assert(/11D4=0D1B/.test(r) && /interrompu, \d+ prévues/.test(r), 'relevé partiel perdu : ' + releve(r));
+  return p;
 });
 
 // ------------------------------------------------------------ Diagnostic
