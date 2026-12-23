@@ -10,7 +10,7 @@ final class Ecoute {
     static let shared = Ecoute()
     /// Prévient la page : son en marche ou en pause, vue affichée (0 boost, 1 températures, 2 tout).
     var surEtat: ((Bool, Int) -> Void)?
-    var vue = 0 { didSet { if vue != oldValue { publier(); surEtat?(joue, vue) } } }
+    var vue = 0 { didSet { publier() } }
     private var joue: Bool { son?.isPlaying == true }
     private var son: AVAudioPlayer?
     private var minuteur: Timer?
@@ -20,44 +20,48 @@ final class Ecoute {
 
     @discardableResult func jouer() -> Bool {
         do {
-            if son == nil { son = try AVAudioPlayer(data: Self.silence()); son?.numberOfLoops = -1; ecouterBoutons() }
+            if son == nil { son = try AVAudioPlayer(data: Self.silence()); son?.numberOfLoops = -1; boutons(true) }
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
         } catch { OBDManager.shared.onLog?("Écran de la voiture : \(error.localizedDescription)"); return false }
         guard son?.play() == true else { return false }
         if minuteur == nil { minuteur = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.publier() } }
-        publier(); surEtat?(true, vue)
+        dernier = nil; publier()
         return true
     }
 
-    func pause() { son?.pause(); publier(); surEtat?(false, vue) }
+    func pause() { son?.pause(); publier() }
 
     func arreter() {
         minuteur?.invalidate(); minuteur = nil; dernier = nil
-        son?.stop(); son = nil
+        son?.stop(); son = nil; boutons(false)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    private var pretes = false
     /// Boutons de l'écran de la voiture et du volant : lecture, pause, suivant et précédent (changent de vue).
-    private func ecouterBoutons() {
-        guard !pretes else { return }
-        pretes = true
+    /// Rendus à la musique dès que l'affichage est arrêté.
+    private func boutons(_ actifs: Bool) {
         let c = MPRemoteCommandCenter.shared()
-        func faire(_ m: MPRemoteCommand, _ f: @escaping (Ecoute) -> Bool) {
-            m.addTarget { [weak self] _ in self.map(f) == true ? .success : .commandFailed }
+        let faire: [(MPRemoteCommand, (Ecoute) -> Bool)] = [
+            (c.playCommand, { $0.jouer() }),
+            (c.pauseCommand, { $0.pause(); return true }),
+            (c.togglePlayPauseCommand, { if $0.joue { $0.pause(); return true }; return $0.jouer() }),
+            (c.nextTrackCommand, { $0.vue = ($0.vue + 1) % 3; return true }),
+            (c.previousTrackCommand, { $0.vue = ($0.vue + 2) % 3; return true }),
+        ]
+        for (bouton, action) in faire {
+            bouton.removeTarget(nil)
+            if actifs { bouton.addTarget { [weak self] _ in self.map(action) == true ? .success : .commandFailed } }
         }
-        faire(c.playCommand) { $0.jouer() }
-        faire(c.pauseCommand) { $0.pause(); return true }
-        faire(c.togglePlayPauseCommand) { if $0.joue { $0.pause(); return true }; return $0.jouer() }
-        faire(c.nextTrackCommand) { $0.vue = ($0.vue + 1) % 3; return true }
-        faire(c.previousTrackCommand) { $0.vue = ($0.vue + 2) % 3; return true }
+    }
+
+    private init() {
         // Appel téléphonique, ou autre app qui joue de la musique : en pause, puis reprise si iOS le propose.
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard let self, self.son != nil, let t = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
             let o = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
-            if t == AVAudioSession.InterruptionType.began.rawValue { self.publier(); self.surEtat?(false, self.vue) } else if o.contains(.shouldResume) { self.jouer() }
+            if t == AVAudioSession.InterruptionType.ended.rawValue, o.contains(.shouldResume) { self.jouer() }
         }
     }
 
@@ -76,9 +80,10 @@ final class Ecoute {
 
     private func publier() {
         guard son != nil else { return }
-        let v = Mesures.lire()
-        if let d = dernier, d.0 == v, d.1 == vue, d.2 == joue { return }
+        let v = Mesures.lire(), avant = dernier
+        if let a = avant, a == (v, vue, joue) { return }
         dernier = (v, vue, joue)
+        if avant?.1 != vue || avant?.2 != joue { surEtat?(joue, vue) }        // bouton de la voiture, appel, iPhone débranché…
         let l = Self.lignes(v, vue), img = Self.image(v, vue)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
             MPMediaItemPropertyTitle: l[0], MPMediaItemPropertyArtist: l[1], MPMediaItemPropertyAlbumTitle: l[2],
