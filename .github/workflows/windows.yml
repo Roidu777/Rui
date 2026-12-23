@@ -9,7 +9,7 @@ permissions: { contents: read }
 jobs:
   essai:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 12
     defaults: { run: { shell: powershell, working-directory: ecran-mfd-a4/windows } }
     steps:
       - uses: actions/checkout@v4

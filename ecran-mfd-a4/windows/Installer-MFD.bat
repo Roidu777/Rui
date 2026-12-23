@@ -45,9 +45,8 @@ function Apple {
     $exe=Telecharge 'iTunes' 'https://www.apple.com/itunes/download/win64' 'iTunes64Setup.exe' 'Apple Inc'
     if(-not (Installe 'iTunes')){ Lance 'iTunes' $exe '/qn','/norestart' }
     if(-not (Installe 'Apple Mobile Device Support')){        # oublié par l'installation automatique d'iTunes
-      $d=Join-Path $tmp 'iTunes'; Start-Process $exe -ArgumentList '/extract',"`"$d`"" -Wait
-      $m=Get-ChildItem $d -Recurse -Filter 'AppleMobileDeviceSupport64.msi' -ErrorAction SilentlyContinue | Select-Object -First 1
-      if($m){ Lance 'Pilote de l''iPhone' "$env:SystemRoot\System32\msiexec.exe" '/i',"`"$($m.FullName)`"",'/qn','/norestart' }
+      $m=Join-Path $tmp 'AppleMobileDeviceSupport64.msi'; & "$env:SystemRoot\System32\tar.exe" -xf $exe -C $tmp AppleMobileDeviceSupport64.msi 2>$null
+      if(Test-Path $m){ Lance 'Pilote de l''iPhone' "$env:SystemRoot\System32\msiexec.exe" '/i',"`"$m`"",'/qn','/norestart' }
     }
   }
   if(-not (Installe 'iCloud')){
