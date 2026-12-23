@@ -9,6 +9,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         if #available(iOS 18.0, *) { CarteEnDirect.shared.surveiller() }
         return true
     }
+
+    /// App fermée par l'utilisateur : aucune valeur ne doit rester figée sur l'écran de la voiture.
+    func applicationWillTerminate(_ application: UIApplication) {
+        Ecoute.shared.arreter()
+        if #available(iOS 18.0, *) { CarteEnDirect.shared.finir() }
+        Thread.sleep(forTimeInterval: 0.3)      // le temps qu'iOS reçoive l'effacement
+    }
 }
 
 /// Écran du téléphone : même tableau de bord, avec l'onglet Réglages pour connecter l'adaptateur OBD.

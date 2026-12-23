@@ -30,6 +30,14 @@ final class CarteEnDirect {
         if carte == nil { ouvrir(lire()) }
     }
 
+    /// App en train de se fermer : attend, 2 s au plus, que la carte soit retirée.
+    func finir() {
+        guard let c = carte else { return }
+        let fait = DispatchSemaphore(value: 0)
+        Task.detached { await c.end(nil, dismissalPolicy: .immediate); fait.signal() }
+        _ = fait.wait(timeout: .now() + 2)
+    }
+
     private func tour() {
         let obd = OBDManager.shared
         if obd.state == .live { direct = Date() }

@@ -91,6 +91,7 @@ final class Ecoute {
             MPNowPlayingInfoPropertyIsLiveStream: true,                 // pas de durée ni de barre de lecture
             MPNowPlayingInfoPropertyPlaybackRate: joue ? 1.0 : 0.0,
         ]
+        MPNowPlayingInfoCenter.default().playbackState = joue ? .playing : .paused      // bouton pause ou lecture de l'écran
     }
 
     private static func bar(_ v: Double?, _ vide: String = "--") -> String { v.map { String(format: "%.2f", locale: Locale(identifier: "en_US"), $0) } ?? vide }
