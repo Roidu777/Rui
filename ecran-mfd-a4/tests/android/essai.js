@@ -87,7 +87,7 @@ async function fake(name, address) {      // faux adaptateur Bluetooth LE, reli�
 }
 
 // ------------------------------------------------------------ Page de l'app
-let ws, wait = {}, seq = 0, errors = [];
+let ws, wait = {}, seq = 0, errors = [], stale = false;
 async function attach() {   // se raccorde à la page de l'app (à refaire quand l'app ou la page redémarre)
   if (ws) { ws.onclose = null; ws.close(); }
   const target = await until('page de l\'app', 60000, async () => {
@@ -104,9 +104,10 @@ async function attach() {   // se raccorde à la page de l'app (à refaire quand
   await cdp('Runtime.enable');
 }
 const cdp = (method, params = {}) => new Promise((ok, ko) => {
-  const id = ++seq, t = setTimeout(() => { delete wait[id]; ko(new Error(method + ' sans réponse')); }, 15000);
+  const id = ++seq, t = setTimeout(() => { delete wait[id]; stale = true; ko(new Error(method + ' sans réponse')); }, 15000);
   wait[id] = m => { clearTimeout(t); ok(m); }; ws.send(JSON.stringify({ id, method, params })); });
 async function ev(expression) {
+  if (stale) { stale = false; await attach(); }           // liaison de débogage perdue (Android vient de redémarrer)
   const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, userGesture: true });
   if (r.error || r.result.exceptionDetails) throw new Error(JSON.stringify(r.error || r.result.exceptionDetails.exception || r.result.exceptionDetails.text).slice(0, 300));
   return r.result.result.value;
@@ -120,7 +121,7 @@ const page = id => ev(`document.querySelector('nav button[data-p=${id}]').click(
 const val = k => ev(`document.querySelector('.card[data-k=${k}] .val').firstChild.nodeValue`);
 const dlg = () => ev(`document.getElementById('dlg').hidden ? '' : document.getElementById('dlgMsg').textContent`);
 const live = (ms = 30000) => until('données en direct', ms, async () => /^OBD/.test(await text('src')) && await val('water') === '90');
-const light = () => ev(`document.body.classList.contains('light')`);      // affichage de secours ?
+const light = () => ev('every === 4');      // affichage de secours ?
 const dead = async () => !/^\d/.test(await sh('pidof ' + APP));
 // Fenêtres dessinées par Android (liste des adaptateurs) : textes affichés, et appui sur l'un d'eux.
 async function ui() {
@@ -135,9 +136,11 @@ const inFront = async () => (await front()).includes(APP);
 const behind = async () => { const f = await front(); return /ActivityRecord/.test(f) && !f.includes(APP); };   // un autre écran est devant
 const start = () => adb('shell', 'am', 'start', '-W', '-n', APP + '/.MainActivity');
 // Journal d'Android, gardé avec les captures ; renvoie les plantages de l'app.
+const expected = new Set();      // plantages voulus par l'essai (numéros des processus)
+const pidOf = l => l.trim().split(/\s+/)[2];
 async function crashes() {
   const log = await sh('logcat -d -b main -b system -b crash'); keep('journal.txt', log);
-  return log.split('\n').filter(l => /FATAL EXCEPTION|Fatal signal.*perso|ANR in fr\.perso|Process: fr\.perso/.test(l)).join('\n');
+  return log.split('\n').filter(l => /FATAL EXCEPTION|Fatal signal.*perso|ANR in fr\.perso|Process: fr\.perso/.test(l) && !expected.has(pidOf(l))).join('\n');
 }
 
 // ------------------------------------------------------------ Déroulé
@@ -178,8 +181,9 @@ async function finish() {
     if (broken) {       // composant web 74 : il plante en dessinant la page ; au lancement suivant, l'app doit s'en passer
       const log = await sh('logcat -d -b main -b crash'); keep('plantage.txt', log);
       assert(/SkGlyph|Invalid font buffer/.test(log), 'plantage inconnu :\n' + await crashes());
+      (await crashes()).split('\n').forEach(l => expected.add(pidOf(l)));
       await start(); await attach(); await until('affichage de secours', 8000, light); await sleep(6000);
-      assert(!await dead(), 'plantage malgré l\'affichage de secours'); await sh('logcat -c');
+      assert(!await dead(), 'plantage malgré l\'affichage de secours');
     }
     await attach();
     return 'Android ' + await sh('getprop ro.build.version.release') + ', composant web ' + ((await ev('navigator.userAgent')).match(/Chrome\/(\d+)/) || [])[1]
@@ -228,7 +232,8 @@ async function finish() {
   await step('Connexion Wi-Fi, valeurs en direct', async () => {
     await page('p-set'); await click('bWifi'); await page('p-mon'); await live();
     await until('huile', 15000, async () => await val('load') === '92'); await sleep(2500); await shot('moniteur');
-    return `${await fps()}, ${await text('src')}`;
+    const s = await fps(); await sleep(6000); const less = await ev(`document.body.classList.contains('light')`);     // appareil lent : les effets s'en vont tout seuls
+    return `${s}${less ? ', affichage allégé tout seul : ' + await fps() : ''}, ${await text('src')}`;
   });
   await step('Les autres pages', async () => { for (const p of ['p-graph', 'p-lap', 'p-diag', 'p-set']) { await page(p); await sleep(700); await shot(p.slice(2)); } });
   await step('Test complet', async () => {
@@ -277,9 +282,9 @@ async function finish() {
   await step('Plantage en dessinant la page : affichage de secours, puis retour à l\'affichage normal', async () => {
     if (broken) return assert(await light(), 'affichage de secours perdu') || 'déjà en affichage de secours';
     assert(!await light(), 'affichage de secours sans raison');
-    await sh('am force-stop ' + APP); await start(); await sleep(3000); await sh(`run-as ${APP} sh -c 'kill -ABRT $(pidof ${APP})'`);
+    await sh('am force-stop ' + APP); await start(); await sleep(3000); expected.add(await sh('pidof ' + APP)); await sh(`run-as ${APP} sh -c 'kill -ABRT $(pidof ${APP})'`);
     await until('app plantée', 15000, dead); await sleep(1500);
-    await start(); await attach(); await sh('logcat -c'); await live(); assert(await light(), 'pas d\'affichage de secours après un plantage');
+    await start(); await attach(); await live(); assert(await light(), 'pas d\'affichage de secours après un plantage');
     const s = await fps(); await sleep(1000); await shot('secours'); await edges();
     await sh('am force-stop ' + APP); await sh(`run-as ${APP} sed -i /rescue/d shared_prefs/mfd.xml`);
     await start(); await attach(); await live(); assert(!await light(), 'toujours en affichage de secours');

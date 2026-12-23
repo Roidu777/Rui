@@ -24,10 +24,12 @@
     bluefy: false,         // commande de Bluefy pour garder l'écran allumé (setScreenDimEnabled)
     androidAuto: false,    // app Android : reconnexion automatique au lancement
     found: true,           // app Android : un adaptateur est trouvé par la recherche
+    slowFrames: 0,         // appareil lent : durée d'une image (ms)
     old: false,            // moteur web ancien : la page doit calculer elle-même ses tailles
     elm: 'ELM327 v1.5',
   }, window.__SIM_CFG || {});
   if (cfg.old) CSS.supports = () => false;
+  if (cfg.slowFrames) window.requestAnimationFrame = f => setTimeout(() => f(performance.now()), cfg.slowFrames);
   const t0 = performance.now();
   const sim = window.__sim = { cfg, cmds: [], msgs: [], said: [], dim: null, searched: false, ext: -1e9, cleared: false,
     gattUp: false, refuseUntil: 0, andUp: false, hang: cfg.hang, stall: 0, failWrites: 0, silentDrop: false };

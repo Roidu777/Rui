@@ -15,7 +15,7 @@
     --g:#3dff9a; --g-dim:#1a7a4c; --g-glow:rgba(61,255,154,.55);
     --amber:#ffb300; --red:#ff3b3b; --txt:#c8ffe2; --g-mid:#57b98a; --cold:#6cb8ff;
   }
-  .light,.light *{text-shadow:none!important;box-shadow:none!important;filter:none!important}   /* affichage de secours : voir MFD.light */
+  .light,.light *{text-shadow:none!important;box-shadow:none!important;filter:none!important}   /* affichage allégé : voir lighten() */
   .light::after{display:none!important}
   *{box-sizing:border-box;margin:0;padding:0;touch-action:manipulation}   /* pas de zoom au double appui */
   main{touch-action:pan-y pinch-zoom}                                     /* glisser de côté : réservé au changement de page */
@@ -670,8 +670,17 @@ function render(t){
   const sh=SHIFT>0 && (link==='live'||link==='native') && fin(S.rpm) && S.rpm>=SHIFT;
   if(sh!==shiftOn){ shiftOn=sh; document.body.classList.toggle('shift',sh); }
 }
-let every=1, nFrame=0;                  // affichage de secours : une image sur 4
-function frame(t){ if(++nFrame%every===0) render(t); requestAnimationFrame(frame); }
+let every=1, nFrame=0, tFrame=0, tFps=0, nFps=0, nSlow=0;
+function lighten(why){ if(document.body.classList.contains('light')) return; document.body.classList.add('light'); log(why); }   // sans lueurs ni lignes de balayage
+function frame(t){
+  requestAnimationFrame(frame);
+  if(++nFrame%every===0) render(t);
+  // Appareil trop lent pour les effets (moins de 22 images par seconde pendant 8 s) : on s'en passe.
+  if(!tFps || t-tFrame>500){ tFps=t; nFps=nSlow=0; }        // page cachée entre-temps : la mesure recommence
+  tFrame=t; nFps++;
+  if(t-tFps>=4000){ const ips=nFps*1000/(t-tFps); tFps=t; nFps=0; nSlow=ips<22?nSlow+1:0;
+    if(nSlow===2) lighten('Appareil lent ('+Math.round(ips)+' images par seconde) : affichage allégé, sans lueurs.'); }
+}
 const clockEl=$('clock'), voltEl=$('volt');
 setInterval(()=>{
   if(link==='live') dropOld();
@@ -1737,8 +1746,8 @@ window.MFD={
   scan(on,why){ setScanning(!!on); if(on || !why) return;
     log(why.split('\n')[0]); ask(why,'RÉESSAYER','FERMER').then(ok=>{ if(ok) connectOBD(); }); },
   // App Android : la puce graphique fait planter le composant web de cet appareil, la page est dessinée sans elle. On l'allège.
-  light(){ every=4; document.body.classList.add('light');
-    log('Affichage de secours : le composant web de cet appareil plante avec la puce graphique. Mettre à jour « Android System WebView » rend l\'affichage normal.'); },
+  light(){ every=4;                       // une image sur 4
+    lighten('Affichage de secours : le composant web de cet appareil plante avec la puce graphique. Mettre à jour « Android System WebView » rend l\'affichage normal.'); },
   // App Android : MFD peut-il s'ouvrir tout seul quand le boîtier démarre ?
   autoStart(on){ $('bAuto').hidden=$('autoHelp').hidden=false; $('bAuto').textContent='S\'OUVRIR AU DÉMARRAGE : '+(on?'OUI':'NON');
     $('autoHelp').textContent=on?'MFD s\'ouvre tout seul quand cet appareil démarre.'

@@ -488,6 +488,16 @@ test('App Android : affichage de secours sans la puce graphique, valeurs toujour
   return p;
 });
 
+test('Appareil lent : les effets coûteux sont enlevés tout seuls, pas sur un appareil normal', async () => {
+  const slow = await open({ slowFrames: 70 }), p = await open(), light = q => q.evaluate(() => document.body.classList.contains('light'));
+  await until(slow, () => document.body.classList.contains('light'), 'affichage allégé', 14000);
+  assert(/Appareil lent \(1\d images/.test(await slow.evaluate(() => LOG.join(' '))), 'mode non signalé dans le journal');
+  await connect(slow); await waitCard(slow, 'water', '90'); assert(!slow.errors.length, slow.errors.join(' | '));
+  const ips = await p.evaluate(() => new Promise(r => { let n = 0, t = performance.now(); (function f() { n++; const d = performance.now() - t; if (d < 1000) requestAnimationFrame(f); else r(n * 1000 / d); })(); }));
+  assert(ips < 25 || !await light(p), `affichage allégé sans raison à ${Math.round(ips)} images par seconde`);
+  await slow.context().close(); return p;
+}, true);
+
 test('App Android : clavier ouvert, le champ à remplir reste visible', async () => {
   const bars = (p, on, what) => until(p, on => !!document.querySelector('nav').offsetHeight === on, what, 1500, on);
   let p;
