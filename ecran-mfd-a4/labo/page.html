@@ -1517,18 +1517,17 @@ function carLines(){
   else if(alertEl.className) l=['⚠ '+alertMsg,car.view===1?b:l[0]];
   return [...l, (fin(MAX.boost)?'PIC '+MAX.boost.toFixed(2)+' bar':'MFD A4')+(fin(S.volt)?' · '+S.volt.toFixed(1)+' V':'')];
 }
-function carTick(){ if(car.on){ carDraw(); carShow(carLines()); } }
+function carTick(){ if(car.on){ carDraw(); if(!IOS_APP) carShow(carLines()); } }       // l'app iPhone publie elle-même, même verrouillée
 function carShow(l){
   const src=pic.toDataURL('image/png'), key=l.join('|')+src;
   if(key===car.last) return; car.last=key;
-  if(IOS_APP){ bridge('ecoute:'+JSON.stringify({t:l[0],a:l[1],b:l[2],img:src.split(',')[1]})); return; }     // l'app publie elle-même
   try{ navigator.mediaSession.metadata=new MediaMetadata({title:l[0], artist:l[1], album:l[2], artwork:[{src, sizes:'600x600', type:'image/png'}]}); }catch(e){}
 }
 setInterval(carTick,1000);
 // iOS peut arrêter la page dès que le navigateur n'est plus à l'écran : les dernières valeurs resteraient figées dans la voiture.
 // On les remplace tout de suite par un message ; si la page tourne encore, le vrai affichage revient à la seconde suivante.
 document.addEventListener('visibilitychange',()=>{
-  if(!car.on) return;
+  if(!car.on || IOS_APP && document.visibilityState==='hidden') return;
   if(document.visibilityState!=='hidden'){
     carTick();       // le son a pu être coupé par iOS ou remplacé par de la musique : on demande avant de le relancer
     setTimeout(()=>{ if(car.on && car.snd.paused && document.visibilityState!=='hidden')
@@ -1539,7 +1538,8 @@ document.addEventListener('visibilitychange',()=>{
   carText('EN PAUSE',150,140,44,C.warn); carText('rouvrez MFD',150,180,24,C.mid); carText('sur l\'iPhone',150,210,24,C.mid);
   carShow(['EN PAUSE','Rouvrez MFD sur l\'iPhone','MFD A4']);
 });
-function carView(d){ car.view=(car.view+d+3)%3; store.set('mfd.voitureVue',car.view||null); carTick(); carUi(); }
+function carSet(v){ car.view=v; store.set('mfd.voitureVue',v||null); carTick(); carUi(); }
+function carView(d){ carSet((car.view+d+3)%3); if(IOS_APP) bridge('ecoute:vue:'+car.view); }
 // Une minute de silence, jouée en boucle : trop court, un son n'apparaît pas dans « À l'écoute ».
 function silence(){
   const r=8000, n=r*60, b=new ArrayBuffer(44+n), v=new DataView(b), txt=(o,t)=>{ for(let i=0;i<4;i++) v.setUint8(o+i,t.charCodeAt(i)); };
@@ -1550,7 +1550,7 @@ function silence(){
 }
 async function carStart(){                    // à appeler pendant un toucher : l'iPhone refuse sinon de jouer un son
   if(car.on) return;
-  if(IOS_APP){ car.on=true; car.last=''; car.snd={paused:true, play:async()=>bridge('jouer')}; carTick(); bridge('jouer'); store.set(CAR_KEY,true); carUi(); return; }
+  if(IOS_APP){ car.on=true; car.snd={paused:true, play:async()=>bridge('ecoute:jouer')}; bridge('ecoute:vue:'+car.view); bridge('ecoute:jouer'); store.set(CAR_KEY,true); carTick(); carUi(); return; }
   if(!car.snd){ const a=car.snd=new Audio(URL.createObjectURL(silence())); a.loop=true; a.onplay=a.onpause=()=>carUi(); }
   car.on=true; car.last=''; carTick();
   const say={play:()=>car.snd.play().catch(()=>{}), pause:()=>car.snd.pause(), nexttrack:()=>carView(1), previoustrack:()=>carView(-1)};
@@ -1878,8 +1878,7 @@ window.MFD={
     $('autoHelp').textContent=on?'MFD s\'ouvre tout seul quand cet appareil démarre.'
       :'Pour que MFD s\'ouvre tout seul au démarrage : touchez ce bouton, choisissez MFD dans la liste, puis autorisez l\'affichage par-dessus les autres applis.'; },
   log,
-  // App iPhone : boutons suivant et précédent de l'écran de la voiture, et état du son qu'elle joue.
-  carView, carPlaying(on){ if(car.snd) car.snd.paused=!on; carUi(); },
+  carPlaying(on,v){ if(car.snd) car.snd.paused=!on; carSet(v); },       // app iPhone : son en marche ou en pause, vue affichée dans la voiture
   carplay(){ CARPLAY=true; document.body.classList.add('carplay'); resizeGraph(); },
   nextPage(){ const cur=document.querySelector('main.active').id;
     const i=CAR_PAGES.indexOf(cur); showPage(CAR_PAGES[(i+1)%CAR_PAGES.length]); },

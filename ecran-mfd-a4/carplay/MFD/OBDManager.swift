@@ -23,6 +23,7 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     /// Dernières valeurs lues. Vidées dès qu'elles ne sont plus fiables (jamais de valeurs inventées).
     private(set) var values: [String: Double] = [:]
     private var stamp: [String: Date] = [:]
+    private(set) var pic: Double?             // boost maximal depuis la connexion
     private(set) var state: State = .idle
     var isLive: Bool { state == .live }
 
@@ -891,12 +892,13 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private func setState(_ s: State) {
         guard s != state else { return }
         state = s
-        if s != .live && s != .wait { values = [:]; stamp = [:] }
+        if s != .live && s != .wait { values = [:]; stamp = [:]; pic = nil }
     }
 
     private func put(_ k: String, _ v: Double) {
         values[k] = v
         stamp[k] = Date()
+        if k == "boost" { pic = max(pic ?? v, v) }
     }
 
     private func log(_ m: String) {

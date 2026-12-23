@@ -52,8 +52,7 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
                 self?.js("MFD.scan(\(on)\(why.map { "," + Self.json($0) } ?? ""))")
             }
             OBDManager.shared.onDevicesFound = { [weak self] list, sure in self?.chooseDevice(list, sure) }
-            Ecoute.shared.changerVue = { [weak self] d in self?.js("MFD.carView(\(d))") }
-            Ecoute.shared.surEtat = { [weak self] on in self?.js("MFD.carPlaying(\(on))") }
+            Ecoute.shared.surEtat = { [weak self] on, vue in self?.js("MFD.carPlaying(\(on),\(vue))") }
         }
 
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in self?.push() }
@@ -79,15 +78,10 @@ final class DashboardViewController: UIViewController, WKNavigationDelegate, WKS
         case "connectWifi": OBDManager.shared.connectWiFi()
         case "disconnect": OBDManager.shared.disconnect(forget: true)
         case "ecoute:stop": Ecoute.shared.arreter()
-        case let t? where t.hasPrefix("ecoute:"):              // image et textes à publier dans « À l'écoute »
-            guard let o = try? JSONSerialization.jsonObject(with: Data(t.dropFirst(7).utf8)) as? [String: String] else { return }
-            Ecoute.shared.montrer(titre: o["t"] ?? "", artiste: o["a"] ?? "", album: o["b"] ?? "",
-                                  image: o["img"].flatMap { Data(base64Encoded: $0) }.flatMap { UIImage(data: $0) })
-        case "jouer": Ecoute.shared.jouer()
-        case let t? where t.hasPrefix("seuils:"):              // seuils d'alerte réglés dans la page, pour la carte en direct
-            if #available(iOS 18.0, *), let s = try? JSONSerialization.jsonObject(with: Data(t.dropFirst(7).utf8)) as? [String: [Double]] {
-                CarteEnDirect.shared.seuils = s
-            }
+        case "ecoute:jouer": Ecoute.shared.jouer()
+        case let t? where t.hasPrefix("ecoute:vue:"): Ecoute.shared.vue = min(2, max(0, Int(t.dropFirst(11)) ?? 0))
+        case let t? where t.hasPrefix("seuils:"):              // seuils d'alerte réglés dans la page
+            if let s = try? JSONSerialization.jsonObject(with: Data(t.dropFirst(7).utf8)) as? [String: [Double]] { Mesures.seuils = s }
         default: break
         }
     }
