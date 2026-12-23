@@ -19,7 +19,7 @@ Description (à copier) :
 
 4. Apple répond par e-mail (de quelques jours à quelques semaines). Si c'est accepté :
    developer.apple.com → Certificates, IDs & Profiles → votre App ID → cochez la capacité CarPlay accordée → régénérez le profil,
-   puis suivez `LISEZMOI.md` (étapes 3 à 6).
+   puis suivez la partie 3 de `LISEZMOI.md`.
 
 **Honnêtement :** Apple accorde la catégorie Navigation aux vraies apps de guidage ; un refus est possible.
 En « Driving Task », l'écran CarPlay serait limité à des listes de valeurs (sans la jauge) : je peux adapter l'app si c'est la catégorie obtenue.

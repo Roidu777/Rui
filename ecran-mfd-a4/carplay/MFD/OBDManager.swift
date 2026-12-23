@@ -337,7 +337,9 @@ final class OBDManager: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         opts.connectionTimeout = 5
         opts.noDelay = true
         let params = NWParameters(tls: nil, tcp: opts)
+        #if !targetEnvironment(simulator)         // simulateur : le faux adaptateur est sur le Mac, sans Wi-Fi
         params.requiredInterfaceType = .wifi      // même si ce Wi-Fi n'a pas Internet
+        #endif
         let c = NWConnection(host: NWEndpoint.Host(host), port: 35000, using: params)
         tcp = c
         c.stateUpdateHandler = { st in
