@@ -1555,6 +1555,7 @@ async function carStart(){                    // à appeler pendant un toucher :
   car.on=true; car.last=''; carTick();
   const say={play:()=>car.snd.play().catch(()=>{}), pause:()=>car.snd.pause(), nexttrack:()=>carView(1), previoustrack:()=>carView(-1)};
   for(const k in say) try{ navigator.mediaSession.setActionHandler(k,say[k]); }catch(e){}
+  try{ navigator.mediaSession.setPositionState({duration:Infinity, playbackRate:1, position:0}); }catch(e){}       // en direct : pas de barre de lecture
   try{ await car.snd.play(); store.set(CAR_KEY,true); log('Valeurs envoyées à l\'écran « À l\'écoute » de CarPlay.'); }
   catch(e){ car.on=false; log('Écran de la voiture : son refusé ('+errTxt(e)+').'); }
   carUi();
